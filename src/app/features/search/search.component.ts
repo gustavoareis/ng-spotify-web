@@ -1,358 +1,334 @@
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { firstValueFrom } from 'rxjs';
-import { SpotifyPlayerService } from '../../core/player/spotify-player.service';
-import { SpotifyApiService } from '../../core/spotify/spotify-api.service';
 import {
-  SpotifyAlbum,
-  SpotifyArtistProfile,
-  SpotifyPage,
-  SpotifyPlaylist,
-  SpotifySearchResponse,
-  SpotifyTrack,
-} from '../../core/spotify/spotify.models';
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  resource,
+} from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { SpotifyApiService } from '../../core/spotify/spotify-api.service';
+import { SpotifyImage } from '../../core/spotify/spotify.models';
+import { MediaCardComponent } from '../../shared/components/media-card.component';
+import { PlayButtonComponent } from '../../shared/components/play-button.component';
 import { TrackListComponent } from '../../shared/components/track-list.component';
+import { errorMessage } from '../../shared/error-message';
+import { artistNames, ArtistNamesPipe, CoverPipe } from '../../shared/format.pipes';
 
+type Filter = 'all' | 'tracks' | 'artists' | 'albums' | 'playlists';
+
+const FILTERS: Array<{ id: Filter; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'tracks', label: 'Songs' },
+  { id: 'artists', label: 'Artists' },
+  { id: 'albums', label: 'Albums' },
+  { id: 'playlists', label: 'Playlists' },
+];
+
+interface TopResult {
+  name: string;
+  type: string;
+  uri: string;
+  images?: SpotifyImage[];
+  link: string | string[];
+  round: boolean;
+}
+
+/** Results for the query typed in the top bar (`/search?q=`). */
 @Component({
   selector: 'app-search',
-  standalone: true,
-  imports: [RouterLink, TrackListComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    RouterLink,
+    ArtistNamesPipe,
+    CoverPipe,
+    MediaCardComponent,
+    PlayButtonComponent,
+    TrackListComponent,
+  ],
   template: `
-    <header>
-      <p class="text-sm text-zinc-400">Search the Spotify catalog</p>
-      <h1 class="mt-1 text-3xl font-bold">Search</h1>
-    </header>
+    <div class="page-x pt-4 pb-10">
+      @if (!query()) {
+        <h1 class="pt-6 text-2xl font-bold tracking-tight">Search Spotify</h1>
+        <p class="mt-2 text-subdued">
+          Type in the search bar to find songs, artists, albums and playlists.
+        </p>
+      } @else {
+        <div
+          class="sticky top-0 z-20 -mx-2 flex gap-2 bg-surface px-2 py-3"
+          role="group"
+          aria-label="Filter results"
+        >
+          @for (option of filters; track option.id) {
+            <button
+              type="button"
+              class="chip"
+              [attr.aria-pressed]="filter() === option.id"
+              (click)="filter.set(option.id)"
+            >
+              {{ option.label }}
+            </button>
+          }
+        </div>
 
-    <form class="mt-6 flex gap-3" (submit)="submitSearch($event)">
-      <label class="sr-only" for="catalog-search"
-        >Search albums, artists, playlists, or tracks</label
-      >
-      <input
-        id="catalog-search"
-        class="min-w-0 flex-1 rounded-full border border-zinc-700 bg-zinc-950 px-5 py-3 outline-none placeholder:text-zinc-500 focus:border-emerald-400"
-        type="search"
-        autocomplete="off"
-        placeholder="What do you want to listen to?"
-        [value]="query()"
-        (input)="updateQuery($event)"
-      />
-      <button
-        class="rounded-full bg-white px-6 py-3 font-semibold text-black hover:bg-zinc-200 disabled:opacity-50"
-        type="submit"
-        [disabled]="loading()"
-      >
-        {{ loading() ? 'Searching…' : 'Search' }}
-      </button>
-    </form>
-
-    @if (errorMessage(); as message) {
-      <p class="mt-5 rounded-lg bg-red-950 p-4 text-red-200" role="alert">{{ message }}</p>
-    }
-    @if (actionError(); as message) {
-      <p class="mt-4 rounded-lg bg-red-950 p-4 text-red-200" role="alert">{{ message }}</p>
-    }
-
-    @if (results(); as result) {
-      @if (result.albums?.items?.length) {
-        <section class="mt-10">
-          <h2 class="mb-4 text-2xl font-bold">Albums</h2>
-          <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
-            @for (album of result.albums.items; track album.id) {
-              <a
-                class="rounded-lg bg-zinc-800/70 p-3 hover:bg-zinc-800"
-                [routerLink]="['/album', album.id]"
-              >
-                @if (album.images[0]; as image) {
-                  <img
-                    class="aspect-square w-full rounded-md object-cover"
-                    [src]="image.url"
-                    [alt]="album.name"
-                  />
-                }
-                <h3 class="mt-3 truncate font-semibold">{{ album.name }}</h3>
-                <p class="truncate text-sm text-zinc-400">{{ artistNames(album) }}</p>
-              </a>
-            }
-          </div>
-        </section>
-      }
-
-      @if (result.tracks?.items?.length) {
-        <section class="mt-10">
-          <h2 class="mb-4 text-2xl font-bold">Tracks</h2>
-          <app-track-list [tracks]="result.tracks.items" (playTrack)="playTrack($event)" />
-        </section>
-      }
-
-      @if (result.artists?.items?.length) {
-        <section class="mt-10">
-          <h2 class="mb-4 text-2xl font-bold">Artists</h2>
-          <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
-            @for (artist of result.artists.items; track artist.id) {
-              <a
-                class="rounded-lg bg-zinc-800/70 p-3 hover:bg-zinc-800"
-                [href]="spotifyArtistUrl(artist)"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                @if (artist.images?.[0]; as image) {
-                  <img
-                    class="aspect-square w-full rounded-full object-cover"
-                    [src]="image.url"
-                    [alt]="artist.name"
-                  />
-                } @else {
-                  <div
-                    class="grid aspect-square place-items-center rounded-full bg-zinc-700 text-zinc-400"
-                  >
-                    Artist
-                  </div>
-                }
-                <h3 class="mt-3 truncate text-center font-semibold">{{ artist.name }}</h3>
-              </a>
-            }
-          </div>
-        </section>
-      }
-
-      @if (result.playlists?.items?.length) {
-        <section class="mt-10">
-          <h2 class="mb-4 text-2xl font-bold">Playlists</h2>
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            @for (playlist of result.playlists.items; track playlist.id) {
-              <a
-                class="flex items-center gap-3 rounded-lg bg-zinc-800/70 p-3 hover:bg-zinc-800"
-                [routerLink]="['/playlist', playlist.id]"
-              >
-                @if (playlist.images?.[0]; as image) {
-                  <img
-                    class="h-16 w-16 rounded object-cover"
-                    [src]="image.url"
-                    [alt]="playlist.name || 'Playlist cover'"
-                  />
-                }
-                <div class="min-w-0">
-                  <h3 class="truncate font-semibold">{{ playlist.name || 'Spotify playlist' }}</h3>
-                  <p class="truncate text-sm text-zinc-400">
-                    {{ playlist.owner?.display_name || 'Playlist' }}
-                  </p>
+        @if (results.error(); as error) {
+          <p class="mt-6 text-subdued" role="alert">{{ message(error) }}</p>
+        } @else if (results.value(); as result) {
+          @if (isEmpty()) {
+            <div class="pt-16 text-center">
+              <h1 class="text-2xl font-bold">No results found for “{{ query() }}”</h1>
+              <p class="mt-2 text-subdued">Check the spelling, or try fewer or different words.</p>
+            </div>
+          } @else {
+            @switch (filter()) {
+              @case ('all') {
+                <div class="mt-2 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                  @if (topResult(); as top) {
+                    <section aria-labelledby="top-result">
+                      <h2 id="top-result" class="mb-2 text-2xl font-bold tracking-tight">
+                        Top result
+                      </h2>
+                      <div
+                        class="group relative flex h-[calc(100%-2.75rem)] flex-col gap-5 rounded-lg bg-white/4 p-5 transition-colors hover:bg-white/10"
+                      >
+                        @if (top.images | cover: 160; as src) {
+                          <img
+                            class="size-24 object-cover shadow-[0_8px_24px_rgb(0_0_0/0.5)]"
+                            [class]="top.round ? 'rounded-full' : 'rounded-md'"
+                            [src]="src"
+                            alt=""
+                          />
+                        }
+                        <div>
+                          @if (top.round) {
+                            <a
+                              class="line-clamp-2 text-[2rem] leading-tight font-extrabold tracking-tight after:absolute after:inset-0"
+                              [href]="top.link"
+                              target="_blank"
+                              rel="noopener"
+                              >{{ top.name }}</a
+                            >
+                          } @else {
+                            <a
+                              class="line-clamp-2 text-[2rem] leading-tight font-extrabold tracking-tight after:absolute after:inset-0"
+                              [routerLink]="top.link"
+                              >{{ top.name }}</a
+                            >
+                          }
+                          <p class="mt-1 text-sm text-subdued">{{ top.type }}</p>
+                        </div>
+                        <app-play-button
+                          class="absolute right-5 bottom-5 z-10 translate-y-2 opacity-0 transition group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:translate-y-0 group-hover:opacity-100"
+                          [uri]="top.uri"
+                          [label]="top.name"
+                        />
+                      </div>
+                    </section>
+                  }
+                  @if (result.tracks?.items?.length) {
+                    <section aria-labelledby="top-songs">
+                      <h2 id="top-songs" class="mb-2 text-2xl font-bold tracking-tight">Songs</h2>
+                      <app-track-list
+                        [tracks]="result.tracks!.items.slice(0, 4)"
+                        [showAlbum]="false"
+                        [showHeader]="false"
+                      />
+                    </section>
+                  }
                 </div>
-              </a>
-            }
-          </div>
-        </section>
-      }
-    }
 
-    @if (searched() && !loading() && !hasResults() && !errorMessage()) {
-      <p class="mt-8 text-zinc-400">No results found. Try a different search.</p>
-    }
-    @if (hasMore() && !loading()) {
-      <button
-        class="mt-8 rounded-full border border-zinc-600 px-6 py-3 font-semibold hover:border-white"
-        type="button"
-        (click)="loadMore()"
-      >
-        {{ loadingMore() ? 'Loading…' : 'Load more results' }}
-      </button>
-    }
-    @if (!searched()) {
-      <p class="mt-8 text-zinc-400">Search for albums, artists, playlists, or tracks.</p>
-    }
+                @if (result.artists?.items?.length) {
+                  <section class="@container mt-10" aria-labelledby="artists">
+                    <h2 id="artists" class="mb-1 px-3 text-2xl font-bold tracking-tight">
+                      Artists
+                    </h2>
+                    <ul class="shelf">
+                      @for (artist of result.artists!.items; track artist.id) {
+                        <li>
+                          <app-media-card
+                            [title]="artist.name"
+                            subtitle="Artist"
+                            [images]="artist.images"
+                            [link]="artistUrl(artist.id)"
+                            [external]="true"
+                            [playUri]="artist.uri"
+                            [round]="true"
+                          />
+                        </li>
+                      }
+                    </ul>
+                  </section>
+                }
+                @if (result.albums?.items?.length) {
+                  <section class="@container mt-8" aria-labelledby="albums">
+                    <h2 id="albums" class="mb-1 px-3 text-2xl font-bold tracking-tight">Albums</h2>
+                    <ul class="shelf">
+                      @for (album of result.albums!.items; track album.id) {
+                        <li>
+                          <app-media-card
+                            [title]="album.name"
+                            [subtitle]="
+                              album.release_date.slice(0, 4) + ' • ' + (album.artists | artistNames)
+                            "
+                            [images]="album.images"
+                            [link]="['/album', album.id]"
+                            [playUri]="album.uri"
+                          />
+                        </li>
+                      }
+                    </ul>
+                  </section>
+                }
+                @if (result.playlists?.items?.length) {
+                  <section class="@container mt-8" aria-labelledby="playlists">
+                    <h2 id="playlists" class="mb-1 px-3 text-2xl font-bold tracking-tight">
+                      Playlists
+                    </h2>
+                    <ul class="shelf">
+                      @for (playlist of result.playlists!.items; track playlist.id) {
+                        <li>
+                          <app-media-card
+                            [title]="playlist.name || 'Untitled playlist'"
+                            [subtitle]="'By ' + (playlist.owner?.display_name || 'Spotify')"
+                            [images]="playlist.images"
+                            [link]="['/playlist', playlist.id]"
+                            [playUri]="playlist.uri"
+                          />
+                        </li>
+                      }
+                    </ul>
+                  </section>
+                }
+              }
+              @case ('tracks') {
+                <app-track-list class="mt-2 block" [tracks]="result.tracks?.items ?? []" />
+              }
+              @default {
+                <ul class="mt-2 grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]">
+                  @for (card of cards(); track card.uri) {
+                    <li>
+                      <app-media-card
+                        [title]="card.title"
+                        [subtitle]="card.subtitle"
+                        [images]="card.images"
+                        [link]="card.link"
+                        [external]="card.external"
+                        [playUri]="card.uri"
+                        [round]="card.external"
+                      />
+                    </li>
+                  } @empty {
+                    <li class="col-span-full px-3 text-subdued">
+                      Nothing in this category for “{{ query() }}”.
+                    </li>
+                  }
+                </ul>
+              }
+            }
+          }
+        } @else {
+          <p class="mt-6 text-subdued" role="status">Searching…</p>
+        }
+      }
+    </div>
   `,
 })
-export class SearchComponent implements OnInit {
-  private readonly spotifyApi = inject(SpotifyApiService);
-  private readonly player = inject(SpotifyPlayerService);
-  private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
-  private readonly destroyRef = inject(DestroyRef);
+export class SearchComponent {
+  private readonly api = inject(SpotifyApiService);
 
-  readonly query = signal('');
-  readonly results = signal<SpotifySearchResponse | null>(null);
-  readonly loading = signal(false);
-  readonly loadingMore = signal(false);
-  readonly hasMore = signal(false);
-  readonly searched = signal(false);
-  readonly errorMessage = signal<string | null>(null);
-  readonly actionError = signal<string | null>(null);
-  private offset = 0;
-  private searchSequence = 0;
+  /** Bound from the `q` query parameter. */
+  readonly q = input<string>();
 
-  ngOnInit(): void {
-    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      const query = params.get('q')?.trim() ?? '';
-      this.query.set(query);
-      if (query) {
-        void this.runSearch(query);
-      } else {
-        this.searchSequence++;
-        this.results.set(null);
-        this.searched.set(false);
-        this.hasMore.set(false);
-        this.loading.set(false);
-        this.loadingMore.set(false);
-        this.errorMessage.set(null);
-        this.actionError.set(null);
-      }
-    });
-  }
+  protected readonly filters = FILTERS;
+  protected readonly query = computed(() => this.q()?.trim() ?? '');
+  protected readonly filter = linkedSignal<string, Filter>({
+    source: this.query,
+    computation: () => 'all',
+  });
 
-  updateQuery(event: Event): void {
-    this.query.set((event.target as HTMLInputElement).value);
-  }
+  protected readonly results = resource({
+    params: () => this.query() || undefined,
+    loader: ({ params }) => firstValueFrom(this.api.search(params)),
+  });
 
-  submitSearch(event: SubmitEvent): void {
-    event.preventDefault();
-    const query = this.query().trim();
-    if (!query) {
-      this.results.set(null);
-      this.searched.set(false);
-      this.errorMessage.set(null);
-      this.actionError.set(null);
-      void this.router.navigate([], {
-        relativeTo: this.route,
-        queryParams: { q: null },
-        queryParamsHandling: 'merge',
-      });
-      return;
-    }
-
-    if (this.route.snapshot.queryParamMap.get('q') === query) {
-      void this.runSearch(query);
-      return;
-    }
-
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: { q: query },
-      queryParamsHandling: 'merge',
-    });
-  }
-
-  async playTrack(track: SpotifyTrack): Promise<void> {
-    this.actionError.set(null);
-    try {
-      await this.player.playTrack(track.uri);
-    } catch (error) {
-      this.actionError.set(this.messageFor(error));
-    }
-  }
-
-  artistNames(album: SpotifyAlbum): string {
-    return album.artists.map((artist) => artist.name).join(', ');
-  }
-
-  spotifyArtistUrl(artist: SpotifyArtistProfile): string {
-    return `https://open.spotify.com/artist/${encodeURIComponent(artist.id)}`;
-  }
-
-  hasResults(): boolean {
-    const result = this.results();
-    return !!(
-      result?.albums?.items.length ||
+  protected readonly isEmpty = computed(() => {
+    const result = this.results.value();
+    return !(
+      result?.tracks?.items.length ||
       result?.artists?.items.length ||
-      result?.playlists?.items.length ||
-      result?.tracks?.items.length
+      result?.albums?.items.length ||
+      result?.playlists?.items.length
     );
-  }
+  });
 
-  async loadMore(): Promise<void> {
-    const query = this.query().trim();
-    if (!query || !this.hasMore() || this.loadingMore()) {
-      return;
+  protected readonly topResult = computed<TopResult | null>(() => {
+    const result = this.results.value();
+    const artist = result?.artists?.items[0];
+    if (artist) {
+      return {
+        name: artist.name,
+        type: 'Artist',
+        uri: artist.uri,
+        images: artist.images,
+        link: this.artistUrl(artist.id),
+        round: true,
+      };
     }
+    const album = result?.albums?.items[0];
+    return album
+      ? {
+          name: album.name,
+          type: `Album • ${artistNames(album.artists)}`,
+          uri: album.uri,
+          images: album.images,
+          link: ['/album', album.id],
+          round: false,
+        }
+      : null;
+  });
 
-    this.loadingMore.set(true);
-    const sequence = this.searchSequence;
-    try {
-      const nextOffset = this.offset + 10;
-      const nextPage = await firstValueFrom(this.spotifyApi.search(query, 10, nextOffset));
-      if (sequence !== this.searchSequence) {
-        return;
-      }
-      this.results.update((current) => this.mergeResults(current, nextPage));
-      this.offset = nextOffset;
-      this.hasMore.set(this.hasNextPage(nextPage));
-    } catch (error) {
-      if (sequence === this.searchSequence) {
-        this.errorMessage.set(this.messageFor(error));
-      }
-    } finally {
-      if (sequence === this.searchSequence) {
-        this.loadingMore.set(false);
-      }
+  /** Cards for the artist, album and playlist filters. */
+  protected readonly cards = computed(() => {
+    const result = this.results.value();
+    switch (this.filter()) {
+      case 'artists':
+        return (result?.artists?.items ?? []).map((artist) => ({
+          title: artist.name,
+          subtitle: 'Artist',
+          images: artist.images,
+          link: this.artistUrl(artist.id),
+          external: true,
+          uri: artist.uri,
+        }));
+      case 'albums':
+        return (result?.albums?.items ?? []).map((album) => ({
+          title: album.name,
+          subtitle: `${album.release_date.slice(0, 4)} • ${artistNames(album.artists)}`,
+          images: album.images,
+          link: ['/album', album.id],
+          external: false,
+          uri: album.uri,
+        }));
+      case 'playlists':
+        return (result?.playlists?.items ?? []).map((playlist) => ({
+          title: playlist.name || 'Untitled playlist',
+          subtitle: `By ${playlist.owner?.display_name || 'Spotify'}`,
+          images: playlist.images,
+          link: ['/playlist', playlist.id],
+          external: false,
+          uri: playlist.uri ?? playlist.id,
+        }));
+      default:
+        return [];
     }
-  }
+  });
 
-  private async runSearch(query: string): Promise<void> {
-    const sequence = ++this.searchSequence;
-    this.loading.set(true);
-    this.searched.set(true);
-    this.errorMessage.set(null);
-    this.actionError.set(null);
-    this.results.set(null);
-    this.loadingMore.set(false);
-    this.offset = 0;
-    this.hasMore.set(false);
-    try {
-      const response = await firstValueFrom(this.spotifyApi.search(query));
-      if (sequence !== this.searchSequence) {
-        return;
-      }
-      this.results.set(response);
-      this.hasMore.set(this.hasNextPage(response));
-    } catch (error) {
-      if (sequence === this.searchSequence) {
-        this.errorMessage.set(this.messageFor(error));
-      }
-    } finally {
-      if (sequence === this.searchSequence) {
-        this.loading.set(false);
-      }
-    }
-  }
+  protected readonly message = (error: unknown) => errorMessage(error, 'Search failed.');
 
-  private hasNextPage(response: SpotifySearchResponse): boolean {
-    return !!(
-      response.albums?.next ||
-      response.artists?.next ||
-      response.playlists?.next ||
-      response.tracks?.next
-    );
-  }
-
-  private mergeResults(
-    current: SpotifySearchResponse | null,
-    next: SpotifySearchResponse,
-  ): SpotifySearchResponse {
-    if (!current) {
-      return next;
-    }
-
-    return {
-      albums: this.mergePage(current.albums, next.albums),
-      artists: this.mergePage(current.artists, next.artists),
-      playlists: this.mergePage(current.playlists, next.playlists),
-      tracks: this.mergePage(current.tracks, next.tracks),
-    };
-  }
-
-  private mergePage<T>(
-    current: SpotifyPage<T> | undefined,
-    next: SpotifyPage<T> | undefined,
-  ): SpotifyPage<T> | undefined {
-    if (!current) {
-      return next;
-    }
-    if (!next) {
-      return current;
-    }
-    return { ...next, items: [...current.items, ...next.items] };
-  }
-
-  private messageFor(error: unknown): string {
-    return error instanceof Error ? error.message : 'Spotify search failed.';
+  /** Artist pages are not part of this app, so artists open on open.spotify.com. */
+  protected artistUrl(id: string): string {
+    return `https://open.spotify.com/artist/${encodeURIComponent(id)}`;
   }
 }

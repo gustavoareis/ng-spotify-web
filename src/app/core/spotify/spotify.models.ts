@@ -8,12 +8,7 @@ export interface SpotifyArtist {
   id: string;
   name: string;
   uri: string;
-}
-
-export interface SpotifyArtistProfile extends SpotifyArtist {
   images?: SpotifyImage[];
-  followers?: { total: number };
-  genres?: string[];
 }
 
 export interface SpotifyAlbumSummary {
@@ -23,16 +18,11 @@ export interface SpotifyAlbumSummary {
   images: SpotifyImage[];
 }
 
-export interface SpotifyAlbum {
-  id: string;
-  name: string;
-  uri: string;
+export interface SpotifyAlbum extends SpotifyAlbumSummary {
   album_type: string;
   artists: SpotifyArtist[];
-  images: SpotifyImage[];
   release_date: string;
   total_tracks: number;
-  external_urls?: { spotify: string };
 }
 
 export interface SpotifyTrack {
@@ -43,7 +33,6 @@ export interface SpotifyTrack {
   duration_ms: number;
   artists: SpotifyArtist[];
   album?: SpotifyAlbumSummary | null;
-  track_number?: number;
   is_playable?: boolean;
 }
 
@@ -53,13 +42,9 @@ export interface SpotifyEpisode {
   uri: string;
   type: 'episode';
   duration_ms: number;
-  images: SpotifyImage[];
-  show: { name: string };
 }
 
 export interface SpotifyPlaylistItem {
-  added_at: string | null;
-  is_local: boolean;
   item: SpotifyTrack | SpotifyEpisode | null;
 }
 
@@ -69,37 +54,29 @@ export interface SpotifyPlaylist {
   uri?: string;
   description?: string | null;
   images?: SpotifyImage[] | null;
-  owner?: {
-    display_name?: string | null;
-  } | null;
-  tracks?: {
-    total?: number | null;
-  } | null;
+  owner?: { display_name?: string | null } | null;
 }
 
 export interface SpotifyProfile {
   id: string;
-  display_name: string;
-  email?: string;
+  display_name: string | null;
   images: SpotifyImage[];
 }
 
 export interface SpotifyPage<T> {
   items: T[];
-  limit: number;
   next: string | null;
   offset: number;
   total: number;
 }
 
 export interface SpotifySavedAlbum {
-  added_at: string;
   album: SpotifyAlbum;
 }
 
 export interface SpotifySearchResponse {
   albums?: SpotifyPage<SpotifyAlbum>;
-  artists?: SpotifyPage<SpotifyArtistProfile>;
+  artists?: SpotifyPage<SpotifyArtist>;
   playlists?: SpotifyPage<SpotifyPlaylist>;
   tracks?: SpotifyPage<SpotifyTrack>;
 }
@@ -107,17 +84,15 @@ export interface SpotifySearchResponse {
 export interface SpotifyDevice {
   id: string | null;
   is_active: boolean;
-  is_private_session: boolean;
-  is_restricted: boolean;
   name: string;
   type: string;
-  volume_percent: number | null;
 }
 
 export type SpotifyRepeatMode = 'off' | 'context' | 'track';
 
 export interface SpotifyCurrentPlayback {
   device: SpotifyDevice | null;
+  context: { uri: string } | null;
   is_playing: boolean;
   progress_ms: number | null;
   repeat_state: SpotifyRepeatMode;

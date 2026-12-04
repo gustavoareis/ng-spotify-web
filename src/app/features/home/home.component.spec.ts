@@ -1,37 +1,38 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
-import { SpotifyApiService } from '../../core/spotify/spotify-api.service';
-import { SpotifyPlaylist } from '../../core/spotify/spotify.models';
+import { LibraryStore } from '../../core/library/library.store';
+import { SpotifyPlayerService } from '../../core/player/spotify-player.service';
+import { SpotifyAlbum, SpotifyPlaylist } from '../../core/spotify/spotify.models';
 import { HomeComponent } from './home.component';
 
 describe('HomeComponent', () => {
   it('renders playlists when Spotify omits optional metadata', async () => {
-    const playlist: SpotifyPlaylist = {
-      id: 'playlist-id',
-      name: 'My playlist',
+    const library = {
+      playlists: signal<SpotifyPlaylist[]>([{ id: 'playlist-id', name: 'My playlist' }]),
+      albums: signal<SpotifyAlbum[]>([]),
+      loading: signal(false),
+      error: signal<string | null>(null),
+      load: vi.fn().mockResolvedValue(undefined),
     };
     await TestBed.configureTestingModule({
       imports: [HomeComponent],
       providers: [
         provideRouter([]),
+        { provide: LibraryStore, useValue: library },
         {
-          provide: SpotifyApiService,
-          useValue: {
-            getMyPlaylists: () =>
-              of({ items: [playlist], limit: 50, next: null, offset: 0, total: 1 }),
-            getSavedAlbums: () => of({ items: [], limit: 20, next: null, offset: 0, total: 0 }),
-          },
+          provide: SpotifyPlayerService,
+          useValue: { isPlayingContext: () => false, playOrToggle: vi.fn() },
         },
       ],
     }).compileComponents();
 
     const fixture = TestBed.createComponent(HomeComponent);
-    fixture.detectChanges();
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    fixture.detectChanges();
+    await fixture.whenStable();
+    const text = (fixture.nativeElement as HTMLElement).textContent;
 
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('My playlist');
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Playlist');
+    expect(library.load).toHaveBeenCalledOnce();
+    expect(text).toContain('My playlist');
+    expect(text).toContain('By Spotify');
   });
 });

@@ -37,22 +37,27 @@ Access and refresh tokens are kept in `sessionStorage`; access tokens are refres
 
 ## Features
 
-- PKCE login, OAuth state validation, token refresh, and protected routes
-- Responsive app shell with home, search, library, album, and playlist routes
-- Search for albums, artists, playlists, and tracks, with pagination
-- Browse saved playlists and albums, and load album/playlist track lists
-- Automatic Web Playback SDK connection, playback device selection, and album/playlist/track playback
-- Playback controls for previous, play/pause, next, shuffle, repeat, seek, and volume
-- HTTP bearer-token interceptor with one retry after an expired-token response
+- PKCE login, OAuth state validation, automatic token refresh and protected routes
+- Spotify-style shell: top bar with search-as-you-type, "Your Library" sidebar, page panel and player bar
+- Home with quick access and shelves for your playlists and albums
+- Search with a top result, songs, artists, albums and playlists, plus filter chips
+- Album and playlist pages with a header tinted from the cover's colour
+- Playing a song from an album or playlist keeps playing that album or playlist afterwards
+- The current song and playing album or playlist are highlighted everywhere
+- Web Playback SDK in this tab, or playback on any other device through the device picker
+- Shuffle, repeat, seek, volume and mute
 
 ## Project layout
 
 - `src/app/core/auth`: OAuth and token lifecycle
-- `src/app/core/spotify`: Spotify API models, service, and HTTP interceptor
-- `src/app/core/player`: Web Playback SDK integration
+- `src/app/core/spotify`: Web API models, service and bearer-token interceptor
+- `src/app/core/player`: Web Playback SDK and remote-device playback
+- `src/app/core/library`: the listener's playlists and albums, loaded once and shared
 - `src/app/core/guards`: route protection
-- `src/app/features`: login, shell, home, search, library, album, and playlist screens
-- `src/app/shared`: reusable UI components such as track lists
+- `src/app/features/layout`: shell (top bar, library sidebar, player bar)
+- `src/app/features`: login, home, search, library and the album/playlist page (`collection`)
+- `src/app/shared`: cards, track list, icons, pipes and small helpers
+- `src/styles.css`: design tokens (`@theme`) and shared component styles
 - `src/environments`: public build-time configuration
 
 ## Validation

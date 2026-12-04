@@ -1,50 +1,45 @@
-import { isPlatformBrowser } from '@angular/common';
-import { inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { computed, inject, Injectable, signal } from '@angular/core';
+import { firstValueFrom, Observable } from 'rxjs';
+import { errorMessage } from '../../shared/error-message';
 import { AuthService } from '../auth/auth.service';
-import { SpotifyApiService } from '../spotify/spotify-api.service';
+import { PlayRequest, SpotifyApiService } from '../spotify/spotify-api.service';
 import {
   SpotifyCurrentPlayback,
   SpotifyDevice,
-  SpotifyEpisode,
+  SpotifyImage,
   SpotifyRepeatMode,
-  SpotifyTrack,
 } from '../spotify/spotify.models';
 
-interface SdkDeviceEvent {
-  device_id: string;
+/** What the player bar shows, whether playback runs in this tab or on another device. */
+export interface NowPlaying {
+  paused: boolean;
+  positionMs: number;
+  durationMs: number;
+  shuffle: boolean;
+  repeat: SpotifyRepeatMode;
+  contextUri: string | null;
+  track: {
+    name: string;
+    uri: string;
+    artists: Array<{ name: string }>;
+    album: { name: string; uri: string; images: SpotifyImage[] };
+  };
 }
 
-interface SdkErrorEvent {
-  message: string;
-}
-
-export interface SpotifyPlaybackState {
+interface SdkState {
   paused: boolean;
   position: number;
   duration: number;
   shuffle: boolean;
-  repeat_mode: number;
-  track_window: {
-    current_track: SpotifyTrack & {
-      album: {
-        name: string;
-        images: Array<{ url: string; height: number | null; width: number | null }>;
-      };
-    };
-  };
+  repeat_mode: 0 | 1 | 2;
+  context: { uri: string | null } | null;
+  track_window: { current_track: NowPlaying['track'] };
 }
 
-interface SpotifyPlayer {
-  addListener(event: 'ready' | 'not_ready', callback: (event: SdkDeviceEvent) => void): boolean;
-  addListener(
-    event: 'player_state_changed',
-    callback: (state: SpotifyPlaybackState | null) => void,
-  ): boolean;
-  addListener(
-    event: 'initialization_error' | 'authentication_error' | 'account_error' | 'playback_error',
-    callback: (event: SdkErrorEvent) => void,
-  ): boolean;
+interface SdkPlayer {
+  addListener(event: 'ready' | 'not_ready', callback: (event: { device_id: string }) => void): void;
+  addListener(event: 'player_state_changed', callback: (state: SdkState | null) => void): void;
+  addListener(event: SdkErrorEvent, callback: (event: { message: string }) => void): void;
   activateElement(): Promise<void>;
   connect(): Promise<boolean>;
   disconnect(): void;
@@ -53,17 +48,17 @@ interface SpotifyPlayer {
   previousTrack(): Promise<void>;
   seek(positionMs: number): Promise<void>;
   setVolume(volume: number): Promise<void>;
-  toggleShuffle(): Promise<void>;
-  setRepeatMode(mode: SpotifyRepeatMode): Promise<void>;
 }
+
+type SdkErrorEvent =
+  'initialization_error' | 'authentication_error' | 'account_error' | 'playback_error';
 
 interface SpotifySdk {
   Player: new (options: {
     name: string;
     volume: number;
-    enableMediaSession: boolean;
     getOAuthToken: (callback: (token: string) => void) => void;
-  }) => SpotifyPlayer;
+  }) => SdkPlayer;
 }
 
 declare global {
@@ -74,416 +69,359 @@ declare global {
 }
 
 const SDK_URL = 'https://sdk.scdn.co/spotify-player.js';
+const PLAYER_NAME = 'Spotify Web (Angular)';
+const SDK_TIMEOUT_MS = 15_000;
+const EXTERNAL_POLL_MS = 3_000;
 const REPEAT_MODES: SpotifyRepeatMode[] = ['off', 'context', 'track'];
 
+/**
+ * Wraps the Web Playback SDK (this tab as a device) and the Web API (any other device).
+ * Public actions never reject: failures land in `error` for the shell to show.
+ */
 @Injectable({ providedIn: 'root' })
 export class SpotifyPlayerService {
   private readonly auth = inject(AuthService);
-  private readonly spotifyApi = inject(SpotifyApiService);
-  private readonly platformId = inject(PLATFORM_ID);
-  private player: SpotifyPlayer | null = null;
-  private sdkLoadPromise: Promise<SpotifySdk> | null = null;
-  private connectionPromise: Promise<void> | null = null;
-  private deviceReadyResolver: (() => void) | null = null;
-  private progressTimer: number | null = null;
-  private externalPollTimer: number | null = null;
+  private readonly api = inject(SpotifyApiService);
+  private player: SdkPlayer | null = null;
+  private connection: Promise<void> | null = null;
+  private progressTimer: number | undefined;
+  private pollTimer: number | undefined;
 
-  readonly deviceId = signal<string | null>(null);
-  readonly selectedDeviceId = signal<string | null>(null);
-  readonly playbackState = signal<SpotifyPlaybackState | null>(null);
+  /** This browser tab's device id once the SDK is ready. */
+  readonly browserDeviceId = signal<string | null>(null);
+  readonly activeDeviceId = signal<string | null>(null);
+  readonly devices = signal<SpotifyDevice[]>([]);
+  readonly nowPlaying = signal<NowPlaying | null>(null);
   readonly positionMs = signal(0);
   readonly volume = signal(0.5);
-  readonly shuffle = signal(false);
-  readonly repeatMode = signal<SpotifyRepeatMode>('off');
   readonly error = signal<string | null>(null);
-  readonly connected = signal(false);
-  readonly connecting = signal(false);
 
-  async connect(): Promise<void> {
-    if (!isPlatformBrowser(this.platformId)) {
-      throw new Error('Spotify playback can only run in a browser.');
-    }
-    if (this.connectionPromise) {
-      return this.connectionPromise;
-    }
-    if (this.player) {
-      return this.waitForDevice();
-    }
+  readonly hasDevice = computed(() => this.activeDeviceId() !== null);
+  readonly isExternal = computed(
+    () => this.hasDevice() && this.activeDeviceId() !== this.browserDeviceId(),
+  );
+  readonly activeDeviceName = computed(
+    () => this.devices().find((device) => device.id === this.activeDeviceId())?.name ?? PLAYER_NAME,
+  );
 
-    this.error.set(null);
-    this.connecting.set(true);
-    this.connectionPromise = this.initializePlayer().finally(() => {
-      this.connectionPromise = null;
-      this.connecting.set(false);
+  connect(): Promise<void> {
+    this.connection ??= this.run(() => this.initializePlayer()).finally(() => {
+      if (!this.player) {
+        this.connection = null;
+      }
     });
-    return this.connectionPromise;
-  }
-
-  async getAvailableDevices(): Promise<SpotifyDevice[]> {
-    const response = await firstValueFrom(this.spotifyApi.getAvailableDevices());
-    return response.devices;
-  }
-
-  async transferToDevice(deviceId: string): Promise<void> {
-    await firstValueFrom(this.spotifyApi.transferPlayback(deviceId));
-    this.selectedDeviceId.set(deviceId);
-    if (deviceId !== this.deviceId()) {
-      this.startExternalPolling();
-      await this.syncExternalPlayback();
-    } else {
-      this.stopExternalPolling();
-    }
-  }
-
-  async syncExternalPlayback(): Promise<void> {
-    if (this.selectedDeviceId() === this.deviceId()) {
-      return;
-    }
-    const state = await firstValueFrom(this.spotifyApi.getCurrentPlayback());
-    this.setPlaybackState(state ? this.toPlaybackState(state) : null);
-  }
-
-  async playContext(contextUri: string): Promise<void> {
-    const deviceId = this.requireDevice();
-    if (deviceId === this.deviceId()) {
-      await this.requirePlayer().activateElement();
-    }
-    await firstValueFrom(this.spotifyApi.playContext(contextUri, deviceId));
-  }
-
-  async playTrack(trackUri: string): Promise<void> {
-    const deviceId = this.requireDevice();
-    if (deviceId === this.deviceId()) {
-      await this.requirePlayer().activateElement();
-    }
-    await firstValueFrom(this.spotifyApi.playTrack(trackUri, deviceId));
-  }
-
-  async togglePlayback(): Promise<void> {
-    const deviceId = this.requireDevice();
-    if (deviceId === this.deviceId()) {
-      await this.requirePlayer().togglePlay();
-    } else if (this.playbackState()?.paused) {
-      await firstValueFrom(this.spotifyApi.resume(deviceId));
-    } else {
-      await firstValueFrom(this.spotifyApi.pause(deviceId));
-    }
-  }
-
-  async nextTrack(): Promise<void> {
-    const deviceId = this.requireDevice();
-    if (deviceId === this.deviceId()) {
-      await this.requirePlayer().nextTrack();
-    } else {
-      await firstValueFrom(this.spotifyApi.next(deviceId));
-    }
-  }
-
-  async previousTrack(): Promise<void> {
-    const deviceId = this.requireDevice();
-    if (deviceId === this.deviceId()) {
-      await this.requirePlayer().previousTrack();
-    } else {
-      await firstValueFrom(this.spotifyApi.previous(deviceId));
-    }
-  }
-
-  async seek(positionMs: number): Promise<void> {
-    const deviceId = this.requireDevice();
-    const position = Math.max(
-      0,
-      Math.min(positionMs, this.playbackState()?.duration ?? positionMs),
-    );
-    if (deviceId === this.deviceId()) {
-      await this.requirePlayer().seek(position);
-    } else {
-      await firstValueFrom(this.spotifyApi.seek(position, deviceId));
-    }
-    this.positionMs.set(position);
-  }
-
-  async setVolume(volume: number): Promise<void> {
-    const normalized = Math.max(0, Math.min(1, volume));
-    const deviceId = this.selectedDeviceId();
-    if (deviceId && deviceId !== this.deviceId()) {
-      await firstValueFrom(this.spotifyApi.setVolume(normalized * 100, deviceId));
-    } else if (this.player) {
-      await this.player.setVolume(normalized);
-    }
-    this.volume.set(normalized);
-  }
-
-  async toggleShuffle(): Promise<void> {
-    const enabled = !this.shuffle();
-    const deviceId = this.requireDevice();
-    if (deviceId === this.deviceId()) {
-      await this.requirePlayer().toggleShuffle();
-    } else {
-      await firstValueFrom(this.spotifyApi.setShuffle(enabled, deviceId));
-    }
-    this.shuffle.set(enabled);
-  }
-
-  async cycleRepeatMode(): Promise<void> {
-    const currentIndex = REPEAT_MODES.indexOf(this.repeatMode());
-    const nextMode = REPEAT_MODES[(currentIndex + 1) % REPEAT_MODES.length];
-    const deviceId = this.requireDevice();
-    if (deviceId === this.deviceId()) {
-      await this.requirePlayer().setRepeatMode(nextMode);
-    } else {
-      await firstValueFrom(this.spotifyApi.setRepeatMode(nextMode, deviceId));
-    }
-    this.repeatMode.set(nextMode);
+    return this.connection;
   }
 
   disconnect(): void {
     this.player?.disconnect();
     this.player = null;
-    this.deviceId.set(null);
-    this.selectedDeviceId.set(null);
-    this.setPlaybackState(null);
-    this.connected.set(false);
-    this.connecting.set(false);
-    this.stopExternalPolling();
+    this.connection = null;
+    this.browserDeviceId.set(null);
+    this.activeDeviceId.set(null);
+    this.devices.set([]);
+    this.setNowPlaying(null);
+    this.stopPolling();
   }
 
-  private registerListeners(player: SpotifyPlayer): void {
-    player.addListener('ready', ({ device_id }) => {
-      this.deviceId.set(device_id);
-      this.selectedDeviceId.set(device_id);
-      this.connected.set(true);
-      this.error.set(null);
-      this.deviceReadyResolver?.();
-      this.deviceReadyResolver = null;
+  refreshDevices(): Promise<void> {
+    return this.run(async () => {
+      const devices = await firstValueFrom(this.api.getAvailableDevices());
+      const browserId = this.browserDeviceId();
+      if (browserId && !devices.some((device) => device.id === browserId)) {
+        devices.unshift({ id: browserId, name: PLAYER_NAME, type: 'Computer', is_active: false });
+      }
+      this.devices.set(devices);
     });
+  }
 
-    player.addListener('not_ready', ({ device_id }) => {
-      this.connected.set(false);
-      if (this.selectedDeviceId() === device_id) {
-        this.deviceId.set(null);
-        this.selectedDeviceId.set(null);
+  transferTo(deviceId: string): Promise<void> {
+    return this.run(async () => {
+      await this.call(this.api.transferPlayback(deviceId));
+      this.activeDeviceId.set(deviceId);
+      if (this.isExternal()) {
+        this.startPolling();
+      } else {
+        this.stopPolling();
       }
     });
+  }
 
-    player.addListener('player_state_changed', (state) => {
-      if (this.selectedDeviceId() === this.deviceId()) {
-        this.setPlaybackState(state);
+  /** Plays a context, optionally starting at one of its tracks so playback continues afterwards. */
+  playContext(contextUri: string, trackUri?: string): Promise<void> {
+    return this.play({ context_uri: contextUri, ...(trackUri && { offset: { uri: trackUri } }) });
+  }
+
+  playTracks(uris: string[]): Promise<void> {
+    return this.play({ uris });
+  }
+
+  /** The big green button: pauses/resumes the context that is already playing, otherwise starts it. */
+  playOrToggle(contextUri: string): Promise<void> {
+    return this.nowPlaying()?.contextUri === contextUri
+      ? this.togglePlayback()
+      : this.playContext(contextUri);
+  }
+
+  isPlayingContext(contextUri: string | null | undefined): boolean {
+    const state = this.nowPlaying();
+    return !!contextUri && state?.contextUri === contextUri && !state.paused;
+  }
+
+  togglePlayback(): Promise<void> {
+    return this.withDevice((deviceId, sdk) => {
+      if (sdk) {
+        return sdk.togglePlay();
       }
+      return this.call(
+        this.nowPlaying()?.paused === false ? this.api.pause(deviceId) : this.api.play(deviceId),
+      );
     });
+  }
 
-    const handleSdkError = ({ message }: SdkErrorEvent) => {
-      this.error.set(message);
-    };
-    player.addListener('initialization_error', handleSdkError);
-    player.addListener('authentication_error', handleSdkError);
-    player.addListener('account_error', handleSdkError);
-    player.addListener('playback_error', handleSdkError);
+  nextTrack(): Promise<void> {
+    return this.withDevice(
+      (deviceId, sdk) => sdk?.nextTrack() ?? this.call(this.api.next(deviceId)),
+    );
+  }
+
+  previousTrack(): Promise<void> {
+    return this.withDevice(
+      (deviceId, sdk) => sdk?.previousTrack() ?? this.call(this.api.previous(deviceId)),
+    );
+  }
+
+  seek(positionMs: number): Promise<void> {
+    const position = Math.max(0, Math.min(positionMs, this.nowPlaying()?.durationMs ?? 0));
+    return this.withDevice(async (deviceId, sdk) => {
+      await (sdk?.seek(position) ?? this.call(this.api.seek(position, deviceId)));
+      this.positionMs.set(position);
+    });
+  }
+
+  setVolume(volume: number): Promise<void> {
+    const normalized = Math.max(0, Math.min(1, volume));
+    this.volume.set(normalized);
+    return this.withDevice(
+      (deviceId, sdk) =>
+        sdk?.setVolume(normalized) ?? this.call(this.api.setVolume(normalized * 100, deviceId)),
+    );
+  }
+
+  toggleShuffle(): Promise<void> {
+    const enabled = !this.nowPlaying()?.shuffle;
+    return this.withDevice(async (deviceId) => {
+      await this.call(this.api.setShuffle(enabled, deviceId));
+      this.patchNowPlaying({ shuffle: enabled });
+    });
+  }
+
+  cycleRepeatMode(): Promise<void> {
+    const current = this.nowPlaying()?.repeat ?? 'off';
+    const next = REPEAT_MODES[(REPEAT_MODES.indexOf(current) + 1) % REPEAT_MODES.length];
+    return this.withDevice(async (deviceId) => {
+      await this.call(this.api.setRepeatMode(next, deviceId));
+      this.patchNowPlaying({ repeat: next });
+    });
+  }
+
+  private play(request: PlayRequest): Promise<void> {
+    return this.withDevice(async (deviceId, sdk) => {
+      // Browsers block audio until a user gesture activates the SDK's media element.
+      await sdk?.activateElement();
+      await this.call(this.api.play(deviceId, request));
+    });
+  }
+
+  /** Reports a failed action in `error` instead of rejecting. */
+  private async run(action: () => Promise<void>): Promise<void> {
+    this.error.set(null);
+    try {
+      await action();
+    } catch (error) {
+      this.error.set(errorMessage(error, 'Spotify playback failed.'));
+    }
+  }
+
+  /** Runs an action on the active device; `sdk` is set only when this tab is that device. */
+  private withDevice(
+    action: (deviceId: string, sdk: SdkPlayer | null) => Promise<void>,
+  ): Promise<void> {
+    return this.run(() => {
+      const deviceId = this.activeDeviceId();
+      if (!deviceId) {
+        throw new Error('Choose a device to play on first.');
+      }
+      return action(deviceId, this.isExternal() ? null : this.player);
+    });
+  }
+
+  private call(request: Observable<void>): Promise<void> {
+    return firstValueFrom(request, { defaultValue: undefined });
   }
 
   private async initializePlayer(): Promise<void> {
     await this.auth.getValidAccessToken();
-    const sdk = await this.loadSdk();
+    const sdk = await loadSdk();
     const player = new sdk.Player({
-      name: 'NgSpotifyWeb',
+      name: PLAYER_NAME,
       volume: this.volume(),
-      enableMediaSession: true,
       getOAuthToken: (callback) => {
-        void this.auth
+        this.auth
           .getValidAccessToken()
           .then(callback)
-          .catch((error: unknown) => this.error.set(this.messageFor(error)));
+          .catch((error: unknown) => this.error.set(errorMessage(error, 'Sign in again.')));
       },
     });
 
-    this.player = player;
-    this.registerListeners(player);
+    const ready = new Promise<void>((resolve, reject) => {
+      const timeout = window.setTimeout(
+        () => reject(new Error('Timed out waiting for the Spotify player.')),
+        SDK_TIMEOUT_MS,
+      );
+      player.addListener('ready', ({ device_id }) => {
+        window.clearTimeout(timeout);
+        this.browserDeviceId.set(device_id);
+        this.activeDeviceId.update((current) => current ?? device_id);
+        resolve();
+      });
+    });
+
+    player.addListener('not_ready', ({ device_id }) => {
+      if (this.activeDeviceId() === device_id) {
+        this.activeDeviceId.set(null);
+      }
+      this.browserDeviceId.set(null);
+    });
+    player.addListener('player_state_changed', (state) => {
+      if (!this.isExternal()) {
+        this.setNowPlaying(state && fromSdkState(state));
+      }
+    });
+    const reportError = ({ message }: { message: string }) => this.error.set(message);
+    for (const event of [
+      'initialization_error',
+      'authentication_error',
+      'account_error',
+      'playback_error',
+    ] as const) {
+      player.addListener(event, reportError);
+    }
 
     try {
-      const connected = await player.connect();
-      if (!connected) {
-        throw new Error('Spotify player could not connect. Try again.');
+      if (!(await player.connect())) {
+        throw new Error('The Spotify player could not connect. Reload the page to try again.');
       }
-      await this.waitForDevice();
+      await ready;
+      this.player = player;
     } catch (error) {
       player.disconnect();
-      this.player = null;
-      this.deviceId.set(null);
-      this.selectedDeviceId.set(null);
-      this.connected.set(false);
       throw error;
     }
+    await this.refreshDevices();
   }
 
-  private requireDevice(): string {
-    const deviceId = this.selectedDeviceId();
-    if (!deviceId) {
-      throw new Error('Connect a Spotify playback device first.');
-    }
-    return deviceId;
+  private async syncExternalPlayback(): Promise<void> {
+    const state = await firstValueFrom(this.api.getCurrentPlayback());
+    this.setNowPlaying(state && fromApiState(state));
   }
 
-  private requirePlayer(): SpotifyPlayer {
-    if (!this.player) {
-      throw new Error('Connect the Spotify player first.');
-    }
-    return this.player;
-  }
-
-  private setPlaybackState(state: SpotifyPlaybackState | null): void {
-    this.playbackState.set(state);
-    this.positionMs.set(state?.position ?? 0);
-    this.shuffle.set(state?.shuffle ?? false);
-    this.repeatMode.set(this.repeatModeFromApiValue(state?.repeat_mode ?? 0));
-    this.updateProgressTimer(state);
-  }
-
-  private updateProgressTimer(state: SpotifyPlaybackState | null): void {
-    if (!state || state.paused) {
-      if (this.progressTimer !== null) {
-        window.clearInterval(this.progressTimer);
-        this.progressTimer = null;
-      }
-      return;
-    }
-    if (this.progressTimer !== null) {
-      return;
-    }
-    this.progressTimer = window.setInterval(() => {
-      const currentState = this.playbackState();
-      if (!currentState || currentState.paused) {
-        this.updateProgressTimer(currentState);
-        return;
-      }
-      this.positionMs.update((position) => Math.min(position + 1000, currentState.duration));
-    }, 1000);
-  }
-
-  private toPlaybackState(state: SpotifyCurrentPlayback): SpotifyPlaybackState | null {
-    const track = state.item;
-    if (!track || track.type === 'episode') {
-      return null;
-    }
-    return {
-      paused: !state.is_playing,
-      position: state.progress_ms ?? 0,
-      duration: track.duration_ms,
-      shuffle: state.shuffle_state,
-      repeat_mode: this.repeatModeToApiValue(state.repeat_state),
-      track_window: {
-        current_track: {
-          ...track,
-          album: track.album ?? { id: '', uri: '', name: '', images: [] },
-        },
-      },
-    };
-  }
-
-  private repeatModeFromApiValue(value: number): SpotifyRepeatMode {
-    if (value === 1) {
-      return 'context';
-    }
-    return value === 2 ? 'track' : 'off';
-  }
-
-  private repeatModeToApiValue(mode: SpotifyRepeatMode): number {
-    return mode === 'context' ? 1 : mode === 'track' ? 2 : 0;
-  }
-
-  private startExternalPolling(): void {
-    this.stopExternalPolling();
-    this.externalPollTimer = window.setInterval(() => {
-      void this.syncExternalPlayback().catch((error: unknown) =>
-        this.error.set(this.messageFor(error)),
+  private setNowPlaying(state: NowPlaying | null): void {
+    this.nowPlaying.set(state);
+    this.positionMs.set(state?.positionMs ?? 0);
+    window.clearInterval(this.progressTimer);
+    if (state && !state.paused) {
+      this.progressTimer = window.setInterval(
+        () => this.positionMs.update((position) => Math.min(position + 1000, state.durationMs)),
+        1000,
       );
-    }, 3000);
-  }
-
-  private stopExternalPolling(): void {
-    if (this.externalPollTimer !== null) {
-      window.clearInterval(this.externalPollTimer);
-      this.externalPollTimer = null;
     }
   }
 
-  private waitForDevice(): Promise<void> {
-    if (this.deviceId()) {
-      return Promise.resolve();
-    }
-
-    return new Promise<void>((resolve, reject) => {
-      const timeoutId = window.setTimeout(() => {
-        this.deviceReadyResolver = null;
-        reject(new Error('Timed out waiting for the Spotify player device.'));
-      }, 15_000);
-
-      this.deviceReadyResolver = () => {
-        window.clearTimeout(timeoutId);
-        resolve();
-      };
-    });
+  private patchNowPlaying(patch: Partial<NowPlaying>): void {
+    this.nowPlaying.update((state) => state && { ...state, ...patch });
   }
 
-  private loadSdk(): Promise<SpotifySdk> {
-    if (window.Spotify) {
-      return Promise.resolve(window.Spotify);
-    }
-    if (this.sdkLoadPromise) {
-      return this.sdkLoadPromise;
-    }
+  private startPolling(): void {
+    this.stopPolling();
+    const poll = () =>
+      this.syncExternalPlayback().catch((error: unknown) =>
+        this.error.set(errorMessage(error, 'Could not read playback from the other device.')),
+      );
+    void poll();
+    this.pollTimer = window.setInterval(poll, EXTERNAL_POLL_MS);
+  }
 
-    this.sdkLoadPromise = new Promise<SpotifySdk>((resolve, reject) => {
-      const script =
-        document.querySelector<HTMLScriptElement>(`script[src="${SDK_URL}"]`) ??
-        document.createElement('script');
-      let timeoutId = 0;
-      let settled = false;
+  private stopPolling(): void {
+    window.clearInterval(this.pollTimer);
+    this.pollTimer = undefined;
+  }
+}
 
-      const finish = (): void => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        window.clearTimeout(timeoutId);
-        if (window.Spotify) {
-          resolve(window.Spotify);
-        } else {
-          reject(new Error('Spotify Playback SDK did not initialize.'));
-        }
-      };
+function fromSdkState(state: SdkState): NowPlaying {
+  return {
+    paused: state.paused,
+    positionMs: state.position,
+    durationMs: state.duration,
+    shuffle: state.shuffle,
+    repeat: REPEAT_MODES[state.repeat_mode] ?? 'off',
+    contextUri: state.context?.uri || null,
+    track: state.track_window.current_track,
+  };
+}
 
-      const fail = (): void => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        window.clearTimeout(timeoutId);
-        reject(new Error('Could not load the Spotify Playback SDK.'));
-      };
+function fromApiState(state: SpotifyCurrentPlayback): NowPlaying | null {
+  const track = state.item;
+  if (!track || track.type === 'episode') {
+    return null;
+  }
+  return {
+    paused: !state.is_playing,
+    positionMs: state.progress_ms ?? 0,
+    durationMs: track.duration_ms,
+    shuffle: state.shuffle_state,
+    repeat: state.repeat_state,
+    contextUri: state.context?.uri ?? null,
+    track: {
+      name: track.name,
+      uri: track.uri,
+      artists: track.artists,
+      album: track.album ?? { name: '', uri: '', images: [] },
+    },
+  };
+}
 
-      window.onSpotifyWebPlaybackSDKReady = finish;
-      script.addEventListener('error', fail, { once: true });
+let sdkLoad: Promise<SpotifySdk> | null = null;
 
-      if (!script.isConnected) {
-        script.src = SDK_URL;
-        script.async = true;
-        document.head.appendChild(script);
+function loadSdk(): Promise<SpotifySdk> {
+  if (window.Spotify) {
+    return Promise.resolve(window.Spotify);
+  }
+  sdkLoad ??= new Promise<SpotifySdk>((resolve, reject) => {
+    const timeout = window.setTimeout(
+      () => reject(new Error('Timed out loading the Spotify player.')),
+      SDK_TIMEOUT_MS,
+    );
+    window.onSpotifyWebPlaybackSDKReady = () => {
+      window.clearTimeout(timeout);
+      if (window.Spotify) {
+        resolve(window.Spotify);
+      } else {
+        reject(new Error('The Spotify player did not initialize.'));
       }
-
-      timeoutId = window.setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          reject(new Error('Timed out loading the Spotify Playback SDK.'));
-        }
-      }, 15_000);
-    }).catch((error: unknown) => {
-      this.sdkLoadPromise = null;
-      throw error;
-    });
-
-    return this.sdkLoadPromise;
-  }
-
-  private messageFor(error: unknown): string {
-    return error instanceof Error ? error.message : 'Spotify playback failed.';
-  }
+    };
+    const script = document.createElement('script');
+    script.src = SDK_URL;
+    script.async = true;
+    script.onerror = () => {
+      window.clearTimeout(timeout);
+      script.remove();
+      reject(new Error('Could not load the Spotify player. Check your connection.'));
+    };
+    document.head.appendChild(script);
+  }).catch((error: unknown) => {
+    sdkLoad = null;
+    throw error;
+  });
+  return sdkLoad;
 }
