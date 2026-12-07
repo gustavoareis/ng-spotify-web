@@ -3,13 +3,13 @@ import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import {
   SpotifyAlbum,
-  SpotifyCategory,
   SpotifyCurrentPlayback,
   SpotifyDevice,
   SpotifyPage,
   SpotifyPlaylist,
   SpotifyPlaylistItem,
   SpotifyProfile,
+  SpotifyQueue,
   SpotifyRepeatMode,
   SpotifySavedAlbum,
   SpotifySavedTrack,
@@ -78,13 +78,32 @@ export class SpotifyApiService {
       .pipe(map(dropNullSearchItems));
   }
 
-  /** Browse categories (Pop, Rock…), in the listener's language when Spotify has it. */
-  getCategories(limit = 50): Observable<SpotifyCategory[]> {
-    return this.http
-      .get<{ categories: SpotifyPage<SpotifyCategory> }>(`${SPOTIFY_API_URL}/browse/categories`, {
-        params: { limit, locale: navigator.language.replace('-', '_') },
-      })
-      .pipe(map((response) => response.categories.items.filter(Boolean)));
+  /** Saves tracks (to Liked Songs), albums or playlists. At most 40 URIs per call. */
+  saveToLibrary(uris: string[]): Observable<void> {
+    return this.http.put<void>(`${SPOTIFY_API_URL}/me/library`, null, {
+      params: { uris: uris.join(',') },
+    });
+  }
+
+  removeFromLibrary(uris: string[]): Observable<void> {
+    return this.http.delete<void>(`${SPOTIFY_API_URL}/me/library`, {
+      params: { uris: uris.join(',') },
+    });
+  }
+
+  /** One boolean per URI, in order. At most 40 URIs per call. */
+  checkLibrary(uris: string[]): Observable<boolean[]> {
+    return this.http.get<boolean[]>(`${SPOTIFY_API_URL}/me/library/contains`, {
+      params: { uris: uris.join(',') },
+    });
+  }
+
+  getQueue(): Observable<SpotifyQueue> {
+    return this.http.get<SpotifyQueue>(`${SPOTIFY_API_URL}/me/player/queue`);
+  }
+
+  addToQueue(uri: string, deviceId: string): Observable<void> {
+    return this.playerCommand('post', 'queue', { uri, device_id: deviceId });
   }
 
   getAvailableDevices(): Observable<SpotifyDevice[]> {

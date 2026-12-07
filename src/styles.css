@@ -218,13 +218,13 @@
 
   .track-grid {
     display: grid;
-    grid-template-columns: 1rem minmax(0, 1fr) 3rem;
+    grid-template-columns: 1rem minmax(0, 1fr) 7.5rem;
     align-items: center;
     gap: 1rem;
 
     @media (width >= 64rem) {
       &.with-album {
-        grid-template-columns: 1rem minmax(0, 4fr) minmax(0, 3fr) 3rem;
+        grid-template-columns: 1rem minmax(0, 4fr) minmax(0, 3fr) 7.5rem;
       }
     }
   }

@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { SpotifyPlayerService } from '../../core/player/spotify-player.service';
+import { ToastService } from '../../shared/toast.service';
 import { LibrarySidebarComponent } from './library-sidebar.component';
 import { PlayerBarComponent } from './player-bar.component';
 import { TopBarComponent } from './top-bar.component';
@@ -38,11 +39,19 @@ import { TopBarComponent } from './top-bar.component';
           Fechar
         </button>
       </div>
+    } @else if (toast.message(); as message) {
+      <div
+        class="fixed bottom-28 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-lg bg-white px-4 py-3 text-sm font-medium text-black shadow-2xl"
+        role="status"
+      >
+        {{ message }}
+      </div>
     }
   `,
 })
 export class MainLayoutComponent {
   protected readonly player = inject(SpotifyPlayerService);
+  protected readonly toast = inject(ToastService);
   private readonly page = viewChild<ElementRef<HTMLElement>>('page');
 
   constructor() {

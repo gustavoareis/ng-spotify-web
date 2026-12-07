@@ -1,14 +1,36 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { SavedStore } from '../../core/library/saved.store';
 import { SpotifyPlayerService } from '../../core/player/spotify-player.service';
+import { SpotifyApiService } from '../../core/spotify/spotify-api.service';
+import { SpotifyEpisode, SpotifyTrack } from '../../core/spotify/spotify.models';
 import { IconComponent } from '../../shared/components/icon.component';
+import { SaveButtonComponent } from '../../shared/components/save-button.component';
+import { errorMessage } from '../../shared/error-message';
 import { ArtistNamesPipe, CoverPipe, DurationPipe } from '../../shared/format.pipes';
 
 /** Now playing, transport controls, progress, device picker and volume. */
 @Component({
   selector: 'app-player-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ArtistNamesPipe, CoverPipe, DurationPipe, IconComponent],
+  imports: [
+    NgTemplateOutlet,
+    RouterLink,
+    ArtistNamesPipe,
+    CoverPipe,
+    DurationPipe,
+    IconComponent,
+    SaveButtonComponent,
+  ],
   template: `
     <footer
       class="relative grid min-h-18 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]"
@@ -28,6 +50,9 @@ import { ArtistNamesPipe, CoverPipe, DurationPipe } from '../../shared/format.pi
             }
             <p class="truncate text-xs text-subdued">{{ state.track.artists | artistNames }}</p>
           </div>
+          @if (state.track.uri.startsWith('spotify:track:')) {
+            <app-save-button class="ml-1 size-4 shrink-0" [uri]="state.track.uri" />
+          }
         } @else {
           <span
             class="grid size-14 shrink-0 place-items-center rounded bg-elevated text-subdued"
@@ -137,6 +162,15 @@ import { ArtistNamesPipe, CoverPipe, DurationPipe } from '../../shared/format.pi
         <button
           type="button"
           class="control"
+          popovertarget="queue-panel"
+          aria-label="Fila"
+          title="Fila"
+        >
+          <app-icon name="queue" class="size-4" />
+        </button>
+        <button
+          type="button"
+          class="control"
           [class.text-brand!]="player.isExternal()"
           popovertarget="device-picker"
           aria-label="Conectar a um dispositivo"
@@ -176,6 +210,53 @@ import { ArtistNamesPipe, CoverPipe, DurationPipe } from '../../shared/format.pi
         Tocando em {{ player.activeDeviceName() }}
       </p>
     }
+
+    <div
+      id="queue-panel"
+      popover
+      class="menu top-auto right-4 bottom-24 left-auto max-h-[70vh] w-96 overflow-y-auto"
+      (toggle)="$any($event).newState === 'open' && loadQueue()"
+    >
+      <h2 class="px-3 pt-2 pb-3 text-base font-bold">Fila</h2>
+      @if (queueError(); as message) {
+        <p class="px-3 pb-3 text-sm text-subdued">{{ message }}</p>
+      } @else if (queue(); as queue) {
+        @if (queue.current; as current) {
+          <h3 class="px-3 pb-1 text-sm font-bold">Tocando agora</h3>
+          <ng-container
+            *ngTemplateOutlet="row; context: { $implicit: current, playing: true }"
+          ></ng-container>
+        }
+        <h3 class="px-3 pt-4 pb-1 text-sm font-bold">A seguir</h3>
+        <ul>
+          @for (item of queue.next; track $index) {
+            <li>
+              <ng-container *ngTemplateOutlet="row; context: { $implicit: item }"></ng-container>
+            </li>
+          } @empty {
+            <li class="px-3 pb-2 text-sm text-subdued">
+              Nada na fila. Use “Adicionar à fila” no menu de uma música.
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="px-3 pb-3 text-sm text-subdued" role="status">Carregando…</p>
+      }
+    </div>
+
+    <ng-template #row let-item let-playing="playing">
+      <div class="flex items-center gap-3 rounded p-2">
+        @if (coverOf(item) | cover: 64; as src) {
+          <img class="size-10 shrink-0 rounded object-cover" [src]="src" alt="" />
+        } @else {
+          <span class="size-10 shrink-0 rounded bg-highlight"></span>
+        }
+        <span class="min-w-0">
+          <span class="block truncate text-sm" [class.text-brand]="playing">{{ item.name }}</span>
+          <span class="block truncate text-xs text-subdued">{{ subtitleOf(item) }}</span>
+        </span>
+      </div>
+    </ng-template>
 
     <div
       id="device-picker"
@@ -219,7 +300,35 @@ export class PlayerBarComponent {
   protected readonly player = inject(SpotifyPlayerService);
   private volumeBeforeMute = 0.5;
 
+  private readonly api = inject(SpotifyApiService);
+  private readonly saved = inject(SavedStore);
+
   protected readonly state = this.player.nowPlaying;
+  protected readonly queue = signal<{ current: QueueItem | null; next: QueueItem[] } | null>(null);
+  protected readonly queueError = signal<string | null>(null);
+
+  constructor() {
+    effect(() => void this.saved.check([this.state()?.track.uri]));
+  }
+
+  protected async loadQueue(): Promise<void> {
+    this.queueError.set(null);
+    try {
+      const queue = await firstValueFrom(this.api.getQueue());
+      this.queue.set({ current: queue.currently_playing, next: queue.queue ?? [] });
+    } catch (error) {
+      this.queue.set(null);
+      this.queueError.set(errorMessage(error, 'Não foi possível carregar a fila.'));
+    }
+  }
+
+  protected coverOf(item: QueueItem) {
+    return 'album' in item ? item.album?.images : null;
+  }
+
+  protected subtitleOf(item: QueueItem): string {
+    return 'artists' in item ? item.artists.map((artist) => artist.name).join(', ') : 'Episódio';
+  }
   protected readonly seekPreview = signal<number | null>(null);
   protected readonly position = computed(() => this.seekPreview() ?? this.player.positionMs());
   protected readonly progress = computed(() => {
@@ -256,6 +365,8 @@ export class PlayerBarComponent {
     void this.player.setVolume(volume > 0 ? 0 : this.volumeBeforeMute);
   }
 }
+
+type QueueItem = SpotifyTrack | SpotifyEpisode;
 
 /** Spotify's device types, as the Portuguese app names them. */
 const DEVICE_TYPES: Record<string, string> = {

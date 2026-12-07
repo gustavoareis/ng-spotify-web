@@ -17,6 +17,8 @@ import { SpotifyApiService } from '../../core/spotify/spotify-api.service';
 import { SpotifyImage, SpotifyPlaylistItem, SpotifyTrack } from '../../core/spotify/spotify.models';
 import { LikedCoverComponent } from '../../shared/components/liked-cover.component';
 import { PlayButtonComponent } from '../../shared/components/play-button.component';
+import { SaveButtonComponent } from '../../shared/components/save-button.component';
+import { SavedStore } from '../../core/library/saved.store';
 import { TrackListComponent } from '../../shared/components/track-list.component';
 import { dominantColor, FALLBACK_TINT } from '../../shared/dominant-color';
 import { errorMessage } from '../../shared/error-message';
@@ -35,6 +37,8 @@ const ALBUM_TYPES: Record<string, string> = {
 
 interface Collection {
   uri?: string;
+  /** Set when the "+" can save it: albums, and playlists the listener does not own. */
+  saveUri?: string;
   type: string;
   title: string;
   description?: string | null;
@@ -52,7 +56,13 @@ const PAGE_SIZE = 50;
 @Component({
   selector: 'app-collection',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CoverPipe, LikedCoverComponent, PlayButtonComponent, TrackListComponent],
+  imports: [
+    CoverPipe,
+    LikedCoverComponent,
+    PlayButtonComponent,
+    SaveButtonComponent,
+    TrackListComponent,
+  ],
   template: `
     @if (collection.error(); as error) {
       <p class="page-x pt-10 text-subdued" role="alert">{{ message(error) }}</p>
@@ -117,9 +127,12 @@ const PAGE_SIZE = 50;
         </header>
 
         <section class="collection-body page-x pt-6 pb-10">
-          <div #hero class="min-h-14">
+          <div #hero class="flex min-h-14 items-center gap-6">
             @if (item.uri) {
               <app-play-button size="lg" [uri]="item.uri" [label]="item.title" />
+            }
+            @if (item.saveUri; as uri) {
+              <app-save-button class="size-8" [uri]="uri" />
             }
           </div>
           <div class="mt-6">
@@ -159,6 +172,7 @@ const PAGE_SIZE = 50;
 })
 export class CollectionComponent {
   private readonly api = inject(SpotifyApiService);
+  private readonly saved = inject(SavedStore);
 
   /**
    * Bound from the route: `/album/:id` or `/playlist/:id`, with `kind` in the route data.
@@ -198,6 +212,8 @@ export class CollectionComponent {
   protected readonly sample = (event: Event) => dominantColor(event.target as HTMLImageElement);
 
   constructor() {
+    effect(() => void this.saved.check([this.collection.value()?.saveUri]));
+
     effect((onCleanup) => {
       const hero = this.hero()?.nativeElement;
       this.pinned.set(false);
@@ -251,6 +267,7 @@ export class CollectionComponent {
         : '';
     return {
       uri: album.uri,
+      saveUri: album.uri,
       type: ALBUM_TYPES[album.album_type] ?? 'Álbum',
       title: album.name,
       images: album.images,
@@ -262,9 +279,13 @@ export class CollectionComponent {
   }
 
   private async loadPlaylist(id: string): Promise<Collection> {
-    const playlist = await firstValueFrom(this.api.getPlaylist(id));
+    const [playlist, profile] = await Promise.all([
+      firstValueFrom(this.api.getPlaylist(id)),
+      firstValueFrom(this.api.getCurrentProfile()),
+    ]);
     const header = {
       uri: playlist.uri,
+      saveUri: playlist.owner?.id === profile.id ? undefined : playlist.uri,
       type: 'Playlist',
       title: playlist.name || 'Playlist sem título',
       description: playlist.description,

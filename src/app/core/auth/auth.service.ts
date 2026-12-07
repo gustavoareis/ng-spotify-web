@@ -8,6 +8,7 @@ interface SpotifyTokenResponse {
   access_token: string;
   expires_in: number;
   refresh_token?: string;
+  scope?: string;
 }
 
 const TOKEN_URL = 'https://accounts.spotify.com/api/token';
@@ -20,6 +21,7 @@ const StorageKey = {
   refreshToken: 'spotify_refresh_token',
   verifier: 'spotify_pkce_verifier',
   state: 'spotify_auth_state',
+  scope: 'spotify_granted_scope',
 } as const;
 
 const SCOPES = [
@@ -31,6 +33,9 @@ const SCOPES = [
   'playlist-read-private',
   'playlist-read-collaborative',
   'user-library-read',
+  'user-library-modify',
+  'playlist-modify-public',
+  'user-read-currently-playing',
 ].join(' ');
 
 /** Authorization Code with PKCE. Tokens live in sessionStorage and refresh automatically. */
@@ -101,6 +106,12 @@ export class AuthService {
     if (!this.accessToken() && !sessionStorage.getItem(StorageKey.refreshToken)) {
       return false;
     }
+    // A session from before the app asked for more permissions must sign in again to grant them.
+    if (!hasAllScopes(sessionStorage.getItem(StorageKey.scope))) {
+      this.logout();
+      this.authError.set('O app ganhou novas funções. Entre de novo para liberá-las.');
+      return false;
+    }
     try {
       await this.getValidAccessToken();
       return true;
@@ -162,10 +173,18 @@ export class AuthService {
     if (token.refresh_token) {
       sessionStorage.setItem(StorageKey.refreshToken, token.refresh_token);
     }
+    if (token.scope !== undefined) {
+      sessionStorage.setItem(StorageKey.scope, token.scope);
+    }
     this.accessToken.set(token.access_token);
     this.authError.set(null);
     return token.access_token;
   }
+}
+
+function hasAllScopes(granted: string | null): boolean {
+  const scopes = new Set(granted?.split(' '));
+  return SCOPES.split(' ').every((scope) => scopes.has(scope));
 }
 
 function assertClientId(): void {

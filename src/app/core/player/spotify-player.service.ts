@@ -191,6 +191,16 @@ export class SpotifyPlayerService {
     );
   }
 
+  /** Resolves true once Spotify accepted the song, so the caller can confirm it. */
+  async addToQueue(uri: string): Promise<boolean> {
+    let added = false;
+    await this.withDevice(async (deviceId) => {
+      await this.call(this.api.addToQueue(uri, deviceId));
+      added = true;
+    });
+    return added;
+  }
+
   seek(positionMs: number): Promise<void> {
     const position = Math.max(0, Math.min(positionMs, this.nowPlaying()?.durationMs ?? 0));
     return this.withDevice(async (deviceId, sdk) => {

@@ -11,6 +11,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/ro
 import { debounceTime, distinctUntilChanged, filter, firstValueFrom, Subject } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { LibraryStore } from '../../core/library/library.store';
+import { SavedStore } from '../../core/library/saved.store';
 import { SpotifyPlayerService } from '../../core/player/spotify-player.service';
 import { RecentSearchesStore } from '../../core/search/recent-searches.store';
 import { SpotifyApiService } from '../../core/spotify/spotify-api.service';
@@ -62,15 +63,6 @@ const SEARCH_DEBOUNCE_MS = 300;
             [value]="query()"
             (input)="type($event)"
           />
-          <span class="h-6 w-px shrink-0 bg-subdued/50 max-sm:hidden" aria-hidden="true"></span>
-          <a
-            class="grid size-8 shrink-0 place-items-center text-subdued transition-colors hover:scale-105 hover:text-white max-sm:hidden"
-            routerLink="/search"
-            title="Navegar por tudo"
-            aria-label="Navegar por tudo"
-          >
-            <app-icon name="browse" class="size-6" />
-          </a>
         </form>
         <a
           class="grid size-12 shrink-0 place-items-center rounded-full bg-elevated text-subdued hover:text-white md:hidden"
@@ -114,6 +106,7 @@ export class TopBarComponent {
   private readonly library = inject(LibraryStore);
   private readonly player = inject(SpotifyPlayerService);
   private readonly recentSearches = inject(RecentSearchesStore);
+  private readonly saved = inject(SavedStore);
   private readonly router = inject(Router);
   private readonly typed = new Subject<string>();
 
@@ -167,6 +160,7 @@ export class TopBarComponent {
     this.player.disconnect();
     this.library.reset();
     this.recentSearches.clear();
+    this.saved.reset();
     this.auth.logout();
     void this.router.navigateByUrl('/login');
   }

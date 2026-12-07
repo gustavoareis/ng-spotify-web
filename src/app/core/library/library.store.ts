@@ -49,6 +49,22 @@ export class LibraryStore {
     });
   }
 
+  /** Fetches the first pages again after a save or removal, without blanking the list. */
+  async reload(): Promise<void> {
+    try {
+      const [playlists, albums] = await Promise.all([
+        firstValueFrom(this.api.getMyPlaylists(PAGE_SIZE, 0)),
+        firstValueFrom(this.api.getSavedAlbums(PAGE_SIZE, 0)),
+      ]);
+      this.playlists.set(playlists.items.filter(Boolean));
+      this.hasMorePlaylists.set(playlists.next !== null);
+      this.albums.set(albums.items.map((saved) => saved.album));
+      this.hasMoreAlbums.set(albums.next !== null);
+    } catch (error) {
+      this.error.set(errorMessage(error, 'Não foi possível carregar sua biblioteca.'));
+    }
+  }
+
   private loadLikedTotal(): Promise<void> {
     return this.append(this.api.getSavedTracks(1, 0), (page) => this.likedTotal.set(page.total));
   }

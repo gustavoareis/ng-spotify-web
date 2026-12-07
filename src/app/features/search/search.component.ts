@@ -87,36 +87,7 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
           </section>
         }
 
-        @if (categories.value()?.length) {
-          <section class="pt-8" aria-labelledby="browse-all">
-            <h2 id="browse-all" class="mb-4 text-2xl font-bold tracking-tight">Navegar por tudo</h2>
-            <ul class="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4 lg:gap-6">
-              @for (category of categories.value(); track category.id; let index = $index) {
-                <li>
-                  <a
-                    class="relative block aspect-[16/10] overflow-hidden rounded-lg p-4"
-                    [style.background-color]="tileColor(index)"
-                    routerLink="/search"
-                    [queryParams]="{ q: category.name }"
-                  >
-                    <span
-                      class="relative z-10 line-clamp-2 text-xl font-bold tracking-tight break-words sm:text-2xl"
-                      >{{ category.name }}</span
-                    >
-                    @if (category.icons | cover: 100; as src) {
-                      <img
-                        class="absolute -right-3 -bottom-1 size-[45%] rotate-25 rounded object-cover shadow-[0_2px_8px_rgb(0_0_0/0.3)]"
-                        [src]="src"
-                        alt=""
-                        loading="lazy"
-                      />
-                    }
-                  </a>
-                </li>
-              }
-            </ul>
-          </section>
-        } @else if (!recent.items().length && !categories.isLoading()) {
+        @if (!recent.items().length) {
           <p class="pt-6 text-2xl font-bold tracking-tight">Buscar no Spotify</p>
           <p class="mt-2 text-subdued">
             Digite na barra de busca para encontrar músicas, artistas, álbuns e playlists.
@@ -367,32 +338,7 @@ export class SearchComponent {
   protected readonly fromArtist = fromArtist;
   protected readonly fromAlbum = fromAlbum;
   protected readonly fromPlaylist = fromPlaylist;
-
-  /** Loaded once; if Spotify does not serve categories to this app, the section stays hidden. */
-  protected readonly categories = resource({
-    loader: () => firstValueFrom(this.api.getCategories()),
-  });
-
-  protected tileColor(index: number): string {
-    return TILE_COLORS[index % TILE_COLORS.length];
-  }
 }
-
-/** Saturated tile colours that keep white text readable, cycled across the categories. */
-const TILE_COLORS = [
-  '#dc148c',
-  '#006450',
-  '#8400e7',
-  '#1e3264',
-  '#e8115b',
-  '#477d95',
-  '#bc5900',
-  '#148a08',
-  '#503750',
-  '#e91429',
-  '#0d73ec',
-  '#8d67ab',
-];
 
 /** Artist pages are not part of this app, so artists open on open.spotify.com. */
 function artistUrl(id: string): string {

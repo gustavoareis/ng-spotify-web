@@ -31,6 +31,17 @@ describe('AuthService', () => {
     ).rejects.toThrow('O retorno do login do Spotify veio inválido ou incompleto.');
   });
 
+  it('asks a session granted before the new permissions to sign in again', async () => {
+    sessionStorage.setItem('spotify_access_token', 'token');
+    sessionStorage.setItem('spotify_token_expiry', String(Date.now() + 3_600_000));
+    sessionStorage.setItem('spotify_granted_scope', 'streaming user-library-read');
+    auth = TestBed.inject(AuthService);
+
+    await expect(auth.ensureAuthenticated()).resolves.toBe(false);
+    expect(auth.accessToken()).toBeNull();
+    expect(auth.authError()).toContain('Entre de novo');
+  });
+
   it('refreshes an expired access token and keeps the returned refresh token', async () => {
     sessionStorage.setItem('spotify_access_token', 'expired-token');
     sessionStorage.setItem('spotify_token_expiry', '1');

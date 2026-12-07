@@ -36,11 +36,17 @@ const ICONS = {
   pin: {
     fill: 'M15.2 2.5 21.5 8.8l-1.4 1.4-1.1-.4-3.6 3.6.4 4.2-1.4 1.4-4.1-4.1L5 20.2 3.8 19l5.3-5.3L5 9.6l1.4-1.4 4.2.4 3.6-3.6-.4-1.1z',
   },
-  browse: {
-    stroke: 'M4 4.5h16v15H4zM4 9h16M8 4.5V9',
-  },
   plus: { stroke: 'M12 5v14M5 12h14' },
   list: { stroke: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01' },
+  add: { stroke: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v8m-4-4h8' },
+  saved: {
+    fill: 'M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19zM6.6 12.9l1.1-1.1 3 3 5.6-5.6 1.1 1.1-6.7 6.7z',
+  },
+  more: {
+    fill: 'M4.5 13.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm7.5 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm7.5 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z',
+  },
+  queue: { stroke: 'M3 6h18M3 12h12M3 18h8m8-3.5v6l4-3z' },
+  album: { stroke: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zm0-7a2 2 0 1 0 0-4 2 2 0 0 0 0 4z' },
   close: { stroke: 'M6 6l12 12M18 6 6 18' },
   clock: { stroke: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zm0-13.5V12l3 2' },
   music: {
@@ -62,7 +68,7 @@ export type IconName = keyof typeof ICONS;
   template: `
     <svg viewBox="0 0 24 24" class="size-full">
       @if (glyph().fill; as d) {
-        <path [attr.d]="d" fill="currentColor" />
+        <path [attr.d]="d" fill="currentColor" fill-rule="evenodd" />
       } @else {
         <path
           [attr.d]="glyph().stroke"

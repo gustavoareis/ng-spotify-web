@@ -54,7 +54,7 @@ export interface SpotifyPlaylist {
   uri?: string;
   description?: string | null;
   images?: SpotifyImage[] | null;
-  owner?: { display_name?: string | null } | null;
+  owner?: { id?: string; display_name?: string | null } | null;
 }
 
 export interface SpotifyProfile {
@@ -86,12 +86,6 @@ export interface SpotifySearchResponse {
   tracks?: SpotifyPage<SpotifyTrack>;
 }
 
-export interface SpotifyCategory {
-  id: string;
-  name: string;
-  icons: SpotifyImage[];
-}
-
 export interface SpotifyDevice {
   id: string | null;
   is_active: boolean;
@@ -109,4 +103,9 @@ export interface SpotifyCurrentPlayback {
   repeat_state: SpotifyRepeatMode;
   shuffle_state: boolean;
   item: SpotifyTrack | SpotifyEpisode | null;
+}
+
+export interface SpotifyQueue {
+  currently_playing: SpotifyTrack | SpotifyEpisode | null;
+  queue: Array<SpotifyTrack | SpotifyEpisode>;
 }
