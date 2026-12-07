@@ -30,6 +30,7 @@ const ICONS = {
   },
   mute: { stroke: 'M3.5 9.5v5h3.5l5 4v-13l-5 4zM16 9.5l5 5m0-5-5 5' },
   devices: { stroke: 'M3 4.5h13v10H3zM6.5 19h6M18.5 8.5H21v11h-2.5z' },
+  close: { stroke: 'M6 6l12 12M18 6 6 18' },
   clock: { stroke: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zm0-13.5V12l3 2' },
   music: {
     stroke: 'M9 18V5.5l11-2V16M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',

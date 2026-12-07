@@ -84,7 +84,7 @@ export class SpotifyPlayerService {
   private readonly api = inject(SpotifyApiService);
   private player: SdkPlayer | null = null;
   private connection: Promise<void> | null = null;
-  private progressTimer: number | undefined;
+  private progressFrame = 0;
   private pollTimer: number | undefined;
 
   /** This browser tab's device id once the SDK is ready. */
@@ -195,7 +195,7 @@ export class SpotifyPlayerService {
     const position = Math.max(0, Math.min(positionMs, this.nowPlaying()?.durationMs ?? 0));
     return this.withDevice(async (deviceId, sdk) => {
       await (sdk?.seek(position) ?? this.call(this.api.seek(position, deviceId)));
-      this.positionMs.set(position);
+      this.trackProgress(position);
     });
   }
 
@@ -328,14 +328,30 @@ export class SpotifyPlayerService {
 
   private setNowPlaying(state: NowPlaying | null): void {
     this.nowPlaying.set(state);
-    this.positionMs.set(state?.positionMs ?? 0);
-    window.clearInterval(this.progressTimer);
-    if (state && !state.paused) {
-      this.progressTimer = window.setInterval(
-        () => this.positionMs.update((position) => Math.min(position + 1000, state.durationMs)),
-        1000,
-      );
+    this.trackProgress(state?.positionMs ?? 0);
+  }
+
+  /**
+   * Moves `positionMs` on every animation frame while a song plays, so the progress bar glides
+   * like Spotify's instead of jumping once a second. Time is measured from the last known
+   * position, so a slow frame never makes the bar drift.
+   */
+  private trackProgress(positionMs: number): void {
+    cancelAnimationFrame(this.progressFrame);
+    this.positionMs.set(positionMs);
+    const state = this.nowPlaying();
+    if (!state || state.paused) {
+      return;
     }
+    const startedAt = performance.now() - positionMs;
+    const tick = (now: number) => {
+      const position = Math.min(now - startedAt, state.durationMs);
+      this.positionMs.set(position);
+      if (position < state.durationMs) {
+        this.progressFrame = requestAnimationFrame(tick);
+      }
+    };
+    this.progressFrame = requestAnimationFrame(tick);
   }
 
   private patchNowPlaying(patch: Partial<NowPlaying>): void {

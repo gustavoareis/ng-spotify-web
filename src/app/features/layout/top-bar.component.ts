@@ -12,6 +12,7 @@ import { debounceTime, distinctUntilChanged, filter, firstValueFrom, Subject } f
 import { AuthService } from '../../core/auth/auth.service';
 import { LibraryStore } from '../../core/library/library.store';
 import { SpotifyPlayerService } from '../../core/player/spotify-player.service';
+import { RecentSearchesStore } from '../../core/search/recent-searches.store';
 import { SpotifyApiService } from '../../core/spotify/spotify-api.service';
 import { SpotifyProfile } from '../../core/spotify/spotify.models';
 import { IconComponent } from '../../shared/components/icon.component';
@@ -103,6 +104,7 @@ export class TopBarComponent {
   private readonly auth = inject(AuthService);
   private readonly library = inject(LibraryStore);
   private readonly player = inject(SpotifyPlayerService);
+  private readonly recentSearches = inject(RecentSearchesStore);
   private readonly router = inject(Router);
   private readonly typed = new Subject<string>();
 
@@ -155,6 +157,7 @@ export class TopBarComponent {
   protected logout(): void {
     this.player.disconnect();
     this.library.reset();
+    this.recentSearches.clear();
     this.auth.logout();
     void this.router.navigateByUrl('/login');
   }

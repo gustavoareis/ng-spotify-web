@@ -3,11 +3,14 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
+  ElementRef,
   inject,
   input,
   linkedSignal,
   resource,
   signal,
+  viewChild,
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { SpotifyApiService } from '../../core/spotify/spotify-api.service';
@@ -45,6 +48,18 @@ const PAGE_SIZE = 50;
       <p class="page-x pt-10 text-subdued" role="alert">{{ message(error) }}</p>
     } @else if (collection.value(); as item) {
       <div [style.--tint]="tint()">
+        <!-- Takes no room (-mb-16): it only shows once the big play button scrolls away. -->
+        <div
+          class="collection-bar page-x sticky top-0 z-30 -mb-16 flex h-16 items-center gap-3 transition-[opacity,visibility] duration-300"
+          [class]="pinned() ? 'visible opacity-100' : 'invisible opacity-0'"
+        >
+          @if (item.uri) {
+            <app-play-button class="scale-[0.85]" [uri]="item.uri" [label]="item.title" />
+          }
+          <p class="truncate text-2xl font-bold tracking-tight" aria-hidden="true">
+            {{ item.title }}
+          </p>
+        </div>
         <header
           class="collection-header page-x flex flex-col gap-6 pt-16 pb-6 sm:flex-row sm:items-end"
         >
@@ -88,9 +103,11 @@ const PAGE_SIZE = 50;
         </header>
 
         <section class="collection-body page-x pt-6 pb-10">
-          @if (item.uri) {
-            <app-play-button size="lg" [uri]="item.uri" [label]="item.title" />
-          }
+          <div #hero class="min-h-14">
+            @if (item.uri) {
+              <app-play-button size="lg" [uri]="item.uri" [label]="item.title" />
+            }
+          </div>
           <div class="mt-6">
             @if (item.tracksError) {
               <p class="text-subdued" role="status">{{ item.tracksError }}</p>
@@ -144,9 +161,30 @@ export class CollectionComponent {
   protected readonly tint = linkedSignal({ source: this.id, computation: () => FALLBACK_TINT });
   protected readonly corsCover = linkedSignal({ source: this.id, computation: () => true });
   protected readonly loadingMore = signal(false);
+  /** True once the big play button has scrolled out of view: shows the sticky bar. */
+  protected readonly pinned = signal(false);
+  private readonly hero = viewChild<ElementRef<HTMLElement>>('hero');
 
   protected readonly message = (error: unknown) => errorMessage(error, 'Could not load this page.');
   protected readonly sample = (event: Event) => dominantColor(event.target as HTMLImageElement);
+
+  constructor() {
+    effect((onCleanup) => {
+      const hero = this.hero()?.nativeElement;
+      this.pinned.set(false);
+      if (!hero || typeof IntersectionObserver === 'undefined') {
+        return;
+      }
+      // Only "scrolled past" counts: the button being below the fold on a short window does not.
+      const observer = new IntersectionObserver(([entry]) =>
+        this.pinned.set(
+          !entry.isIntersecting && entry.boundingClientRect.top < window.innerHeight / 2,
+        ),
+      );
+      observer.observe(hero);
+      onCleanup(() => observer.disconnect());
+    });
+  }
 
   protected async loadMore(): Promise<void> {
     const offset = this.nextOffset();

@@ -81,6 +81,12 @@ export interface SpotifySearchResponse {
   tracks?: SpotifyPage<SpotifyTrack>;
 }
 
+export interface SpotifyCategory {
+  id: string;
+  name: string;
+  icons: SpotifyImage[];
+}
+
 export interface SpotifyDevice {
   id: string | null;
   is_active: boolean;

@@ -9,8 +9,10 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { RecentSearch, RecentSearchesStore } from '../../core/search/recent-searches.store';
 import { SpotifyApiService } from '../../core/spotify/spotify-api.service';
-import { SpotifyImage } from '../../core/spotify/spotify.models';
+import { SpotifyAlbum, SpotifyArtist, SpotifyPlaylist } from '../../core/spotify/spotify.models';
+import { IconComponent } from '../../shared/components/icon.component';
 import { MediaCardComponent } from '../../shared/components/media-card.component';
 import { PlayButtonComponent } from '../../shared/components/play-button.component';
 import { TrackListComponent } from '../../shared/components/track-list.component';
@@ -27,15 +29,6 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: 'playlists', label: 'Playlists' },
 ];
 
-interface TopResult {
-  name: string;
-  type: string;
-  uri: string;
-  images?: SpotifyImage[];
-  link: string | string[];
-  round: boolean;
-}
-
 /** Results for the query typed in the top bar (`/search?q=`). */
 @Component({
   selector: 'app-search',
@@ -44,6 +37,7 @@ interface TopResult {
     RouterLink,
     ArtistNamesPipe,
     CoverPipe,
+    IconComponent,
     MediaCardComponent,
     PlayButtonComponent,
     TrackListComponent,
@@ -51,10 +45,83 @@ interface TopResult {
   template: `
     <div class="page-x pt-4 pb-10">
       @if (!query()) {
-        <h1 class="pt-6 text-2xl font-bold tracking-tight">Search Spotify</h1>
-        <p class="mt-2 text-subdued">
-          Type in the search bar to find songs, artists, albums and playlists.
-        </p>
+        <h1 class="sr-only">Search</h1>
+
+        @if (recent.items().length) {
+          <section class="@container pt-4" aria-labelledby="recent-searches">
+            <div class="mb-1 flex items-baseline justify-between gap-4 px-3">
+              <h2 id="recent-searches" class="text-2xl font-bold tracking-tight">
+                Recent searches
+              </h2>
+              <button
+                type="button"
+                class="text-sm font-bold text-subdued hover:underline"
+                (click)="recent.clear()"
+              >
+                Clear recent searches
+              </button>
+            </div>
+            <ul class="shelf">
+              @for (item of recent.items(); track item.uri) {
+                <li class="group/recent relative" (click)="recent.add(item)">
+                  <app-media-card
+                    [title]="item.title"
+                    [subtitle]="item.subtitle"
+                    [images]="item.images"
+                    [link]="item.link"
+                    [external]="item.round"
+                    [playUri]="item.uri"
+                    [round]="item.round"
+                  />
+                  <button
+                    type="button"
+                    class="absolute top-1 right-1 z-20 grid size-7 place-items-center rounded-full bg-black/70 text-subdued opacity-0 group-hover/recent:opacity-100 hover:text-white focus-visible:opacity-100"
+                    [attr.aria-label]="'Remove ' + item.title + ' from recent searches'"
+                    (click)="$event.stopPropagation(); recent.remove(item.uri)"
+                  >
+                    <app-icon name="close" class="size-4" />
+                  </button>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
+        @if (categories.value()?.length) {
+          <section class="pt-8" aria-labelledby="browse-all">
+            <h2 id="browse-all" class="mb-4 text-2xl font-bold tracking-tight">Browse all</h2>
+            <ul class="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4 lg:gap-6">
+              @for (category of categories.value(); track category.id; let index = $index) {
+                <li>
+                  <a
+                    class="relative block aspect-[16/10] overflow-hidden rounded-lg p-4"
+                    [style.background-color]="tileColor(index)"
+                    routerLink="/search"
+                    [queryParams]="{ q: category.name }"
+                  >
+                    <span
+                      class="relative z-10 line-clamp-2 text-xl font-bold tracking-tight break-words sm:text-2xl"
+                      >{{ category.name }}</span
+                    >
+                    @if (category.icons | cover: 100; as src) {
+                      <img
+                        class="absolute -right-3 -bottom-1 size-[45%] rotate-25 rounded object-cover shadow-[0_2px_8px_rgb(0_0_0/0.3)]"
+                        [src]="src"
+                        alt=""
+                        loading="lazy"
+                      />
+                    }
+                  </a>
+                </li>
+              }
+            </ul>
+          </section>
+        } @else if (!recent.items().length && !categories.isLoading()) {
+          <p class="pt-6 text-2xl font-bold tracking-tight">Search Spotify</p>
+          <p class="mt-2 text-subdued">
+            Type in the search bar to find songs, artists, albums and playlists.
+          </p>
+        }
       } @else {
         <div
           class="sticky top-0 z-20 -mx-2 flex gap-2 bg-surface px-2 py-3"
@@ -91,6 +158,7 @@ interface TopResult {
                         Top result
                       </h2>
                       <div
+                        (click)="recent.add(top)"
                         class="group relative flex h-[calc(100%-2.75rem)] flex-col gap-5 rounded-lg bg-white/4 p-5 transition-colors hover:bg-white/10"
                       >
                         @if (top.images | cover: 160; as src) {
@@ -108,21 +176,21 @@ interface TopResult {
                               [href]="top.link"
                               target="_blank"
                               rel="noopener"
-                              >{{ top.name }}</a
+                              >{{ top.title }}</a
                             >
                           } @else {
                             <a
                               class="line-clamp-2 text-[2rem] leading-tight font-extrabold tracking-tight after:absolute after:inset-0"
                               [routerLink]="top.link"
-                              >{{ top.name }}</a
+                              >{{ top.title }}</a
                             >
                           }
-                          <p class="mt-1 text-sm text-subdued">{{ top.type }}</p>
+                          <p class="mt-1 text-sm text-subdued">{{ top.subtitle }}</p>
                         </div>
                         <app-play-button
                           class="absolute right-5 bottom-5 z-10 translate-y-2 opacity-0 transition group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:translate-y-0 group-hover:opacity-100"
                           [uri]="top.uri"
-                          [label]="top.name"
+                          [label]="top.title"
                         />
                       </div>
                     </section>
@@ -146,7 +214,7 @@ interface TopResult {
                     </h2>
                     <ul class="shelf">
                       @for (artist of result.artists!.items; track artist.id) {
-                        <li>
+                        <li (click)="recent.add(fromArtist(artist))">
                           <app-media-card
                             [title]="artist.name"
                             subtitle="Artist"
@@ -166,7 +234,7 @@ interface TopResult {
                     <h2 id="albums" class="mb-1 px-3 text-2xl font-bold tracking-tight">Albums</h2>
                     <ul class="shelf">
                       @for (album of result.albums!.items; track album.id) {
-                        <li>
+                        <li (click)="recent.add(fromAlbum(album))">
                           <app-media-card
                             [title]="album.name"
                             [subtitle]="
@@ -188,7 +256,7 @@ interface TopResult {
                     </h2>
                     <ul class="shelf">
                       @for (playlist of result.playlists!.items; track playlist.id) {
-                        <li>
+                        <li (click)="recent.add(fromPlaylist(playlist))">
                           <app-media-card
                             [title]="playlist.name || 'Untitled playlist'"
                             [subtitle]="'By ' + (playlist.owner?.display_name || 'Spotify')"
@@ -208,15 +276,15 @@ interface TopResult {
               @default {
                 <ul class="mt-2 grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]">
                   @for (card of cards(); track card.uri) {
-                    <li>
+                    <li (click)="recent.add(card)">
                       <app-media-card
                         [title]="card.title"
                         [subtitle]="card.subtitle"
                         [images]="card.images"
                         [link]="card.link"
-                        [external]="card.external"
+                        [external]="card.round"
                         [playUri]="card.uri"
-                        [round]="card.external"
+                        [round]="card.round"
                       />
                     </li>
                   } @empty {
@@ -237,6 +305,7 @@ interface TopResult {
 })
 export class SearchComponent {
   private readonly api = inject(SpotifyApiService);
+  protected readonly recent = inject(RecentSearchesStore);
 
   /** Bound from the `q` query parameter. */
   readonly q = input<string>();
@@ -263,72 +332,99 @@ export class SearchComponent {
     );
   });
 
-  protected readonly topResult = computed<TopResult | null>(() => {
+  protected readonly topResult = computed<RecentSearch | null>(() => {
     const result = this.results.value();
     const artist = result?.artists?.items[0];
     if (artist) {
-      return {
-        name: artist.name,
-        type: 'Artist',
-        uri: artist.uri,
-        images: artist.images,
-        link: this.artistUrl(artist.id),
-        round: true,
-      };
+      return fromArtist(artist);
     }
     const album = result?.albums?.items[0];
     return album
-      ? {
-          name: album.name,
-          type: `Album • ${artistNames(album.artists)}`,
-          uri: album.uri,
-          images: album.images,
-          link: ['/album', album.id],
-          round: false,
-        }
+      ? { ...fromAlbum(album), subtitle: `Album • ${artistNames(album.artists)}` }
       : null;
   });
 
   /** Cards for the artist, album and playlist filters. */
-  protected readonly cards = computed(() => {
+  protected readonly cards = computed<RecentSearch[]>(() => {
     const result = this.results.value();
     switch (this.filter()) {
       case 'artists':
-        return (result?.artists?.items ?? []).map((artist) => ({
-          title: artist.name,
-          subtitle: 'Artist',
-          images: artist.images,
-          link: this.artistUrl(artist.id),
-          external: true,
-          uri: artist.uri,
-        }));
+        return (result?.artists?.items ?? []).map(fromArtist);
       case 'albums':
-        return (result?.albums?.items ?? []).map((album) => ({
-          title: album.name,
-          subtitle: `${album.release_date.slice(0, 4)} • ${artistNames(album.artists)}`,
-          images: album.images,
-          link: ['/album', album.id],
-          external: false,
-          uri: album.uri,
-        }));
+        return (result?.albums?.items ?? []).map(fromAlbum);
       case 'playlists':
-        return (result?.playlists?.items ?? []).map((playlist) => ({
-          title: playlist.name || 'Untitled playlist',
-          subtitle: `By ${playlist.owner?.display_name || 'Spotify'}`,
-          images: playlist.images,
-          link: ['/playlist', playlist.id],
-          external: false,
-          uri: playlist.uri ?? playlist.id,
-        }));
+        return (result?.playlists?.items ?? []).map(fromPlaylist);
       default:
         return [];
     }
   });
 
   protected readonly message = (error: unknown) => errorMessage(error, 'Search failed.');
+  protected readonly artistUrl = artistUrl;
+  protected readonly fromArtist = fromArtist;
+  protected readonly fromAlbum = fromAlbum;
+  protected readonly fromPlaylist = fromPlaylist;
 
-  /** Artist pages are not part of this app, so artists open on open.spotify.com. */
-  protected artistUrl(id: string): string {
-    return `https://open.spotify.com/artist/${encodeURIComponent(id)}`;
+  /** Loaded once; if Spotify does not serve categories to this app, the section stays hidden. */
+  protected readonly categories = resource({
+    loader: () => firstValueFrom(this.api.getCategories()),
+  });
+
+  protected tileColor(index: number): string {
+    return TILE_COLORS[index % TILE_COLORS.length];
   }
+}
+
+/** Saturated tile colours that keep white text readable, cycled across the categories. */
+const TILE_COLORS = [
+  '#dc148c',
+  '#006450',
+  '#8400e7',
+  '#1e3264',
+  '#e8115b',
+  '#477d95',
+  '#bc5900',
+  '#148a08',
+  '#503750',
+  '#e91429',
+  '#0d73ec',
+  '#8d67ab',
+];
+
+/** Artist pages are not part of this app, so artists open on open.spotify.com. */
+function artistUrl(id: string): string {
+  return `https://open.spotify.com/artist/${encodeURIComponent(id)}`;
+}
+
+function fromArtist(artist: SpotifyArtist): RecentSearch {
+  return {
+    uri: artist.uri,
+    title: artist.name,
+    subtitle: 'Artist',
+    images: artist.images ?? [],
+    link: artistUrl(artist.id),
+    round: true,
+  };
+}
+
+function fromAlbum(album: SpotifyAlbum): RecentSearch {
+  return {
+    uri: album.uri,
+    title: album.name,
+    subtitle: `${album.release_date.slice(0, 4)} • ${artistNames(album.artists)}`,
+    images: album.images ?? [],
+    link: ['/album', album.id],
+    round: false,
+  };
+}
+
+function fromPlaylist(playlist: SpotifyPlaylist): RecentSearch {
+  return {
+    uri: playlist.uri ?? playlist.id,
+    title: playlist.name || 'Untitled playlist',
+    subtitle: `By ${playlist.owner?.display_name || 'Spotify'}`,
+    images: playlist.images ?? [],
+    link: ['/playlist', playlist.id],
+    round: false,
+  };
 }

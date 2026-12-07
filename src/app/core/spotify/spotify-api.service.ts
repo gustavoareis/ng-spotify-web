@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import {
   SpotifyAlbum,
+  SpotifyCategory,
   SpotifyCurrentPlayback,
   SpotifyDevice,
   SpotifyPage,
@@ -69,6 +70,15 @@ export class SpotifyApiService {
     return this.http
       .get<SpotifySearchResponse>(`${SPOTIFY_API_URL}/search`, { params })
       .pipe(map(dropNullSearchItems));
+  }
+
+  /** Browse categories (Pop, Rock…), in the listener's language when Spotify has it. */
+  getCategories(limit = 50): Observable<SpotifyCategory[]> {
+    return this.http
+      .get<{ categories: SpotifyPage<SpotifyCategory> }>(`${SPOTIFY_API_URL}/browse/categories`, {
+        params: { limit, locale: navigator.language.replace('-', '_') },
+      })
+      .pipe(map((response) => response.categories.items.filter(Boolean)));
   }
 
   getAvailableDevices(): Observable<SpotifyDevice[]> {

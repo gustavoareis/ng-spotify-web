@@ -289,6 +289,11 @@
     transition: background-color 600ms;
   }
 
+  /* The bar that sticks to the top of a scrolled album or playlist page. */
+  .collection-bar {
+    background: linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.55)), var(--tint);
+  }
+
   .collection-body {
     background: linear-gradient(rgb(0 0 0 / 0.6), var(--color-surface) 15rem), var(--tint);
   }
