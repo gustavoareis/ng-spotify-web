@@ -279,6 +279,16 @@
     transition: background-color 600ms;
   }
 
+  /* Home: a wash of the hovered (or first) shortcut's cover colour behind the greeting. */
+  .home-tint {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: -1;
+    height: 20rem;
+    mask-image: linear-gradient(rgb(0 0 0 / 0.6), transparent);
+    transition: background-color 600ms;
+  }
+
   .collection-body {
     background: linear-gradient(rgb(0 0 0 / 0.6), var(--color-surface) 15rem), var(--tint);
   }

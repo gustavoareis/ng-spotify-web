@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LibraryStore } from '../../core/library/library.store';
 import { SpotifyImage } from '../../core/spotify/spotify.models';
 import { IconComponent } from '../../shared/components/icon.component';
 import { MediaCardComponent } from '../../shared/components/media-card.component';
 import { PlayButtonComponent } from '../../shared/components/play-button.component';
+import { dominantColor, FALLBACK_TINT } from '../../shared/dominant-color';
 import { ArtistNamesPipe, CoverPipe } from '../../shared/format.pipes';
 
 interface QuickItem {
@@ -27,7 +28,8 @@ interface QuickItem {
     PlayButtonComponent,
   ],
   template: `
-    <div class="page-x bg-linear-to-b from-white/8 to-transparent to-[20rem] pt-6 pb-10">
+    <div class="page-x relative isolate pt-6 pb-10">
+      <div class="home-tint" [style.background-color]="tint()" aria-hidden="true"></div>
       <h1 class="text-[2rem] leading-tight font-extrabold tracking-tight">{{ greeting }}</h1>
 
       @if (library.error(); as message) {
@@ -37,13 +39,20 @@ interface QuickItem {
       <ul class="mt-5 grid grid-cols-2 gap-2 xl:grid-cols-4">
         @for (item of quickItems(); track item.id) {
           <li
+            (mouseenter)="active.set(item.id)"
+            (mouseleave)="active.set(null)"
+            (focusin)="active.set(item.id)"
+            (focusout)="active.set(null)"
             class="group relative flex h-16 items-center gap-3 overflow-hidden rounded-md bg-white/7 pr-3 transition-colors hover:bg-white/15 focus-within:bg-white/15"
           >
             @if (item.images | cover: 64; as src) {
               <img
                 class="size-16 shrink-0 object-cover shadow-[0_8px_24px_rgb(0_0_0/0.5)]"
+                [attr.crossorigin]="noCors().has(item.id) ? null : 'anonymous'"
                 [src]="src"
                 alt=""
+                (load)="sample(item.id, $event)"
+                (error)="dropCors(item.id)"
               />
             } @else {
               <span class="grid size-16 shrink-0 place-items-center bg-highlight text-subdued">
@@ -65,7 +74,11 @@ interface QuickItem {
             }
           </li>
         } @empty {
-          @if (!library.loading()) {
+          @if (library.loading()) {
+            @for (slot of skeletonTiles; track slot) {
+              <li class="h-16 animate-pulse rounded-md bg-white/7" aria-hidden="true"></li>
+            }
+          } @else {
             <li class="col-span-full text-subdued">
               Your library is empty.
               <a class="font-bold text-white underline" routerLink="/search">Search</a> for
@@ -74,6 +87,22 @@ interface QuickItem {
           }
         }
       </ul>
+
+      @if (library.loading() && !library.playlists().length) {
+        <div class="@container mt-10" role="status">
+          <span class="sr-only">Loading your library…</span>
+          <div class="mx-3 mb-4 h-7 w-48 animate-pulse rounded-full bg-elevated"></div>
+          <div class="shelf" aria-hidden="true">
+            @for (slot of skeletonCards; track slot) {
+              <div class="p-3">
+                <div class="aspect-square w-full animate-pulse rounded-md bg-elevated"></div>
+                <div class="mt-3 h-4 w-3/4 animate-pulse rounded-full bg-elevated"></div>
+                <div class="mt-2 h-3 w-1/2 animate-pulse rounded-full bg-elevated"></div>
+              </div>
+            }
+          </div>
+        </div>
+      }
 
       @if (library.playlists().length) {
         <section class="@container mt-10" aria-labelledby="home-playlists">
@@ -128,6 +157,14 @@ interface QuickItem {
 export class HomeComponent {
   protected readonly library = inject(LibraryStore);
   protected readonly greeting = greetingFor(new Date().getHours());
+  protected readonly skeletonTiles = [1, 2, 3, 4, 5, 6, 7, 8];
+  protected readonly skeletonCards = [1, 2, 3, 4, 5, 6, 7];
+
+  /** The shortcut under the pointer or focus; the header takes its cover colour. */
+  protected readonly active = signal<string | null>(null);
+  /** Covers whose host refused CORS: shown without `crossorigin`, so they cannot be sampled. */
+  protected readonly noCors = signal<ReadonlySet<string>>(new Set());
+  private readonly colors = signal<Readonly<Record<string, string>>>({});
 
   protected readonly quickItems = computed<QuickItem[]>(() =>
     [
@@ -148,8 +185,28 @@ export class HomeComponent {
     ].slice(0, 8),
   );
 
+  /** At rest the header uses the first shortcut's colour, like Spotify's home. */
+  protected readonly tint = computed(() => {
+    const id = this.active() ?? this.quickItems()[0]?.id;
+    return (id && this.colors()[id]) || FALLBACK_TINT;
+  });
+
   constructor() {
     void this.library.load();
+  }
+
+  protected sample(id: string, event: Event): void {
+    if (this.noCors().has(id)) {
+      return;
+    }
+    const color = dominantColor(event.target as HTMLImageElement);
+    this.colors.update((colors) => ({ ...colors, [id]: color }));
+  }
+
+  protected dropCors(id: string): void {
+    if (!this.noCors().has(id)) {
+      this.noCors.update((ids) => new Set(ids).add(id));
+    }
   }
 }
 

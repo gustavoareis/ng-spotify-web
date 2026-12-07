@@ -14,7 +14,7 @@ import { SpotifyApiService } from '../../core/spotify/spotify-api.service';
 import { SpotifyImage, SpotifyPlaylistItem, SpotifyTrack } from '../../core/spotify/spotify.models';
 import { PlayButtonComponent } from '../../shared/components/play-button.component';
 import { TrackListComponent } from '../../shared/components/track-list.component';
-import { dominantColor } from '../../shared/dominant-color';
+import { dominantColor, FALLBACK_TINT } from '../../shared/dominant-color';
 import { errorMessage } from '../../shared/error-message';
 import { artistNames, CoverPipe } from '../../shared/format.pipes';
 
@@ -141,7 +141,7 @@ export class CollectionComponent {
 
   protected readonly tracks = linkedSignal(() => this.collection.value()?.tracks ?? []);
   protected readonly nextOffset = linkedSignal(() => this.collection.value()?.nextOffset ?? null);
-  protected readonly tint = linkedSignal({ source: this.id, computation: () => 'rgb(83 83 83)' });
+  protected readonly tint = linkedSignal({ source: this.id, computation: () => FALLBACK_TINT });
   protected readonly corsCover = linkedSignal({ source: this.id, computation: () => true });
   protected readonly loadingMore = signal(false);
 

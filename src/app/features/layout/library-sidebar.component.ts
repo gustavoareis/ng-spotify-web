@@ -85,7 +85,17 @@ interface LibraryRow {
             </a>
           </li>
         } @empty {
-          @if (!library.loading()) {
+          @if (library.loading()) {
+            @for (slot of skeletonRows; track slot) {
+              <li class="flex items-center gap-3 p-2 max-lg:justify-center" aria-hidden="true">
+                <span class="size-12 shrink-0 animate-pulse rounded bg-highlight"></span>
+                <span class="flex-1 space-y-2 max-lg:hidden">
+                  <span class="block h-3.5 w-3/4 animate-pulse rounded-full bg-highlight"></span>
+                  <span class="block h-3 w-1/2 animate-pulse rounded-full bg-highlight"></span>
+                </span>
+              </li>
+            }
+          } @else {
             <li class="p-2 text-sm text-subdued max-lg:hidden">
               Playlists and albums you save show up here.
             </li>
@@ -99,6 +109,7 @@ export class LibrarySidebarComponent {
   protected readonly library = inject(LibraryStore);
   protected readonly player = inject(SpotifyPlayerService);
   protected readonly view = signal<'playlists' | 'albums' | null>(null);
+  protected readonly skeletonRows = [1, 2, 3, 4, 5, 6];
 
   protected readonly rows = computed<LibraryRow[]>(() => {
     const view = this.view();

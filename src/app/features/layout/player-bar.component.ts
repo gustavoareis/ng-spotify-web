@@ -11,7 +11,7 @@ import { ArtistNamesPipe, CoverPipe, DurationPipe } from '../../shared/format.pi
   imports: [RouterLink, ArtistNamesPipe, CoverPipe, DurationPipe, IconComponent],
   template: `
     <footer
-      class="grid min-h-18 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]"
+      class="relative grid min-h-18 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]"
     >
       <div class="flex min-w-0 items-center gap-3">
         @if (player.nowPlaying(); as state) {
@@ -27,6 +27,17 @@ import { ArtistNamesPipe, CoverPipe, DurationPipe } from '../../shared/format.pi
               <p class="truncate text-sm">{{ state.track.name }}</p>
             }
             <p class="truncate text-xs text-subdued">{{ state.track.artists | artistNames }}</p>
+          </div>
+        } @else {
+          <span
+            class="grid size-14 shrink-0 place-items-center rounded bg-elevated text-subdued"
+            aria-hidden="true"
+          >
+            <app-icon name="music" class="size-6" />
+          </span>
+          <div class="min-w-0">
+            <p class="truncate text-sm">Nothing playing</p>
+            <p class="truncate text-xs text-subdued">Pick a song, album or playlist</p>
           </div>
         }
       </div>
@@ -108,6 +119,15 @@ import { ArtistNamesPipe, CoverPipe, DurationPipe } from '../../shared/format.pi
           <span class="w-10">{{ state()?.durationMs | duration }}</span>
         </div>
       </div>
+
+      @if (state()) {
+        <div
+          class="absolute inset-x-2 bottom-0 h-0.5 overflow-hidden rounded-full bg-white/20 md:hidden"
+          aria-hidden="true"
+        >
+          <div class="h-full bg-white" [style.width]="progress()"></div>
+        </div>
+      }
 
       <div class="flex items-center justify-end gap-2 max-md:hidden">
         <button

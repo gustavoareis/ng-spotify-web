@@ -1,4 +1,4 @@
-const FALLBACK = 'rgb(83 83 83)';
+export const FALLBACK_TINT = 'rgb(83 83 83)';
 const SAMPLE_SIZE = 24;
 
 /**
@@ -11,7 +11,7 @@ export function dominantColor(image: HTMLImageElement): string {
     canvas.width = canvas.height = SAMPLE_SIZE;
     const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) {
-      return FALLBACK;
+      return FALLBACK_TINT;
     }
     context.drawImage(image, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
     const { data } = context.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
@@ -34,6 +34,6 @@ export function dominantColor(image: HTMLImageElement): string {
     const channel = (sum: number) => Math.round((sum / weight) * scale);
     return `rgb(${channel(red)} ${channel(green)} ${channel(blue)})`;
   } catch {
-    return FALLBACK;
+    return FALLBACK_TINT;
   }
 }
