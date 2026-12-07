@@ -15,13 +15,23 @@ import {
 import { firstValueFrom } from 'rxjs';
 import { SpotifyApiService } from '../../core/spotify/spotify-api.service';
 import { SpotifyImage, SpotifyPlaylistItem, SpotifyTrack } from '../../core/spotify/spotify.models';
+import { LikedCoverComponent } from '../../shared/components/liked-cover.component';
 import { PlayButtonComponent } from '../../shared/components/play-button.component';
 import { TrackListComponent } from '../../shared/components/track-list.component';
 import { dominantColor, FALLBACK_TINT } from '../../shared/dominant-color';
 import { errorMessage } from '../../shared/error-message';
-import { artistNames, CoverPipe } from '../../shared/format.pipes';
+import { artistNames, CoverPipe, songCount, totalDuration } from '../../shared/format.pipes';
 
-export type CollectionKind = 'album' | 'playlist';
+export type CollectionKind = 'album' | 'playlist' | 'liked';
+
+/** The violet of the Liked Songs cover, for its page header. */
+const LIKED_TINT = 'rgb(80 56 160)';
+
+const ALBUM_TYPES: Record<string, string> = {
+  album: 'Álbum',
+  single: 'Single',
+  compilation: 'Compilação',
+};
 
 interface Collection {
   uri?: string;
@@ -42,7 +52,7 @@ const PAGE_SIZE = 50;
 @Component({
   selector: 'app-collection',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CoverPipe, PlayButtonComponent, TrackListComponent],
+  imports: [CoverPipe, LikedCoverComponent, PlayButtonComponent, TrackListComponent],
   template: `
     @if (collection.error(); as error) {
       <p class="page-x pt-10 text-subdued" role="alert">{{ message(error) }}</p>
@@ -63,7 +73,11 @@ const PAGE_SIZE = 50;
         <header
           class="collection-header page-x flex flex-col gap-6 pt-16 pb-6 sm:flex-row sm:items-end"
         >
-          @if (item.images | cover: 300; as src) {
+          @if (kind() === 'liked') {
+            <app-liked-cover
+              class="size-48 shrink-0 self-center rounded-md shadow-[0_4px_60px_rgb(0_0_0/0.5)] sm:size-58 sm:self-end"
+            />
+          } @else if (item.images | cover: 300; as src) {
             <img
               class="size-48 self-center rounded-md object-cover shadow-[0_4px_60px_rgb(0_0_0/0.5)] sm:size-58 sm:self-end"
               [attr.crossorigin]="corsCover() ? 'anonymous' : null"
@@ -115,8 +129,8 @@ const PAGE_SIZE = 50;
               <app-track-list
                 [tracks]="tracks()"
                 [contextUri]="item.uri"
-                [showCover]="kind() === 'playlist'"
-                [showAlbum]="kind() === 'playlist'"
+                [showCover]="kind() !== 'album'"
+                [showAlbum]="kind() !== 'album'"
               />
               @if (nextOffset() !== null) {
                 <button
@@ -125,7 +139,7 @@ const PAGE_SIZE = 50;
                   [disabled]="loadingMore()"
                   (click)="loadMore()"
                 >
-                  {{ loadingMore() ? 'Loading…' : 'Show more songs' }}
+                  {{ loadingMore() ? 'Carregando…' : 'Mostrar mais músicas' }}
                 </button>
               }
             }
@@ -134,7 +148,7 @@ const PAGE_SIZE = 50;
       </div>
     } @else {
       <div class="page-x pt-16" role="status">
-        <span class="sr-only">Loading…</span>
+        <span class="sr-only">Carregando…</span>
         <div class="flex items-end gap-6">
           <div class="size-48 animate-pulse rounded-md bg-elevated sm:size-58"></div>
           <div class="h-16 w-1/2 animate-pulse rounded bg-elevated"></div>
@@ -146,26 +160,41 @@ const PAGE_SIZE = 50;
 export class CollectionComponent {
   private readonly api = inject(SpotifyApiService);
 
-  /** Bound from the route: `/album/:id` or `/playlist/:id`, with `kind` in the route data. */
-  readonly id = input.required<string>();
+  /**
+   * Bound from the route: `/album/:id` or `/playlist/:id`, with `kind` in the route data.
+   * Liked Songs (`/collection/tracks`) has no id.
+   */
+  readonly id = input('');
   readonly kind = input.required<CollectionKind>();
 
   protected readonly collection = resource({
     params: () => ({ id: this.id(), kind: this.kind() }),
-    loader: ({ params }) =>
-      params.kind === 'album' ? this.loadAlbum(params.id) : this.loadPlaylist(params.id),
+    loader: ({ params }) => {
+      switch (params.kind) {
+        case 'album':
+          return this.loadAlbum(params.id);
+        case 'liked':
+          return this.loadLiked();
+        default:
+          return this.loadPlaylist(params.id);
+      }
+    },
   });
 
   protected readonly tracks = linkedSignal(() => this.collection.value()?.tracks ?? []);
   protected readonly nextOffset = linkedSignal(() => this.collection.value()?.nextOffset ?? null);
-  protected readonly tint = linkedSignal({ source: this.id, computation: () => FALLBACK_TINT });
+  protected readonly tint = linkedSignal<string>(() => {
+    this.id();
+    return this.kind() === 'liked' ? LIKED_TINT : FALLBACK_TINT;
+  });
   protected readonly corsCover = linkedSignal({ source: this.id, computation: () => true });
   protected readonly loadingMore = signal(false);
   /** True once the big play button has scrolled out of view: shows the sticky bar. */
   protected readonly pinned = signal(false);
   private readonly hero = viewChild<ElementRef<HTMLElement>>('hero');
 
-  protected readonly message = (error: unknown) => errorMessage(error, 'Could not load this page.');
+  protected readonly message = (error: unknown) =>
+    errorMessage(error, 'Não foi possível carregar esta página.');
   protected readonly sample = (event: Event) => dominantColor(event.target as HTMLImageElement);
 
   constructor() {
@@ -194,11 +223,14 @@ export class CollectionComponent {
     }
     this.loadingMore.set(true);
     try {
+      const kind = this.kind();
       const page =
-        this.kind() === 'album'
+        kind === 'album'
           ? await this.albumTracks(id, offset)
-          : await this.playlistTracks(id, offset);
-      if (id === this.id()) {
+          : kind === 'liked'
+            ? await this.likedTracks(offset)
+            : await this.playlistTracks(id, offset);
+      if (id === this.id() && kind === this.kind()) {
         this.tracks.update((tracks) => [...tracks, ...page.tracks]);
         this.nextOffset.set(page.nextOffset);
       }
@@ -212,13 +244,18 @@ export class CollectionComponent {
       firstValueFrom(this.api.getAlbum(id)),
       this.albumTracks(id, 0),
     ]);
+    // Spotify adds the album's length once every song is known: "12 músicas, 45 min 3 s".
+    const length =
+      page.nextOffset === null
+        ? `, ${totalDuration(page.tracks.reduce((sum, track) => sum + track.duration_ms, 0))}`
+        : '';
     return {
       uri: album.uri,
-      type: album.album_type === 'single' ? 'Single' : 'Album',
+      type: ALBUM_TYPES[album.album_type] ?? 'Álbum',
       title: album.name,
       images: album.images,
       byline: artistNames(album.artists),
-      details: [album.release_date.slice(0, 4), songCount(album.total_tracks)],
+      details: [album.release_date.slice(0, 4), songCount(album.total_tracks) + length],
       tracksError: null,
       ...page,
     };
@@ -229,7 +266,7 @@ export class CollectionComponent {
     const header = {
       uri: playlist.uri,
       type: 'Playlist',
-      title: playlist.name || 'Untitled playlist',
+      title: playlist.name || 'Playlist sem título',
       description: playlist.description,
       images: playlist.images,
       byline: playlist.owner?.display_name || 'Spotify',
@@ -246,10 +283,35 @@ export class CollectionComponent {
         tracks: [],
         nextOffset: null,
         tracksError: forbidden
-          ? 'Spotify only shares the songs of playlists you own or collaborate on. You can still play it.'
-          : errorMessage(error, 'Could not load the songs.'),
+          ? 'O Spotify só mostra as músicas de playlists que você criou ou em que colabora. Você ainda pode tocá-la.'
+          : errorMessage(error, 'Não foi possível carregar as músicas.'),
       };
     }
+  }
+
+  private async loadLiked(): Promise<Collection> {
+    const [profile, page] = await Promise.all([
+      firstValueFrom(this.api.getCurrentProfile()),
+      this.likedTracks(0),
+    ]);
+    return {
+      uri: `spotify:user:${profile.id}:collection`,
+      type: 'Playlist',
+      title: 'Músicas Curtidas',
+      byline: profile.display_name || profile.id,
+      details: [songCount(page.total)],
+      tracksError: null,
+      ...page,
+    };
+  }
+
+  private async likedTracks(offset: number) {
+    const page = await firstValueFrom(this.api.getSavedTracks(PAGE_SIZE, offset));
+    return {
+      tracks: page.items.map((saved) => saved.track).filter(Boolean),
+      nextOffset: nextOffset(page.next, offset),
+      total: page.total,
+    };
   }
 
   private async albumTracks(id: string, offset: number) {
@@ -273,8 +335,4 @@ function toTrack({ item }: SpotifyPlaylistItem): SpotifyTrack[] {
 
 function nextOffset(next: string | null, offset: number): number | null {
   return next ? offset + PAGE_SIZE : null;
-}
-
-function songCount(total: number): string {
-  return `${total} ${total === 1 ? 'song' : 'songs'}`;
 }

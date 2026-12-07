@@ -8,6 +8,14 @@ import { PlayButtonComponent } from '../../shared/components/play-button.compone
 import { dominantColor, FALLBACK_TINT } from '../../shared/dominant-color';
 import { ArtistNamesPipe, CoverPipe } from '../../shared/format.pipes';
 
+type HomeFilter = 'all' | 'playlists' | 'albums';
+
+const FILTERS: Array<{ id: HomeFilter; label: string }> = [
+  { id: 'all', label: 'Tudo' },
+  { id: 'playlists', label: 'Playlists' },
+  { id: 'albums', label: 'Álbuns' },
+];
+
 interface QuickItem {
   id: string;
   name: string;
@@ -30,13 +38,25 @@ interface QuickItem {
   template: `
     <div class="page-x relative isolate pt-6 pb-10">
       <div class="home-tint" [style.background-color]="tint()" aria-hidden="true"></div>
-      <h1 class="text-[2rem] leading-tight font-extrabold tracking-tight">{{ greeting }}</h1>
+      <h1 class="sr-only">Início</h1>
+      <div class="flex gap-2" role="group" aria-label="Mostrar na página inicial">
+        @for (option of filters; track option.id) {
+          <button
+            type="button"
+            class="chip"
+            [attr.aria-pressed]="filter() === option.id"
+            (click)="filter.set(option.id)"
+          >
+            {{ option.label }}
+          </button>
+        }
+      </div>
 
       @if (library.error(); as message) {
         <p class="mt-6 text-subdued" role="alert">{{ message }}</p>
       }
 
-      <ul class="mt-5 grid grid-cols-2 gap-2 xl:grid-cols-4">
+      <ul class="mt-6 grid grid-cols-2 gap-2 xl:grid-cols-4">
         @for (item of quickItems(); track item.id) {
           <li
             (mouseenter)="active.set(item.id)"
@@ -80,9 +100,9 @@ interface QuickItem {
             }
           } @else {
             <li class="col-span-full text-subdued">
-              Your library is empty.
-              <a class="font-bold text-white underline" routerLink="/search">Search</a> for
-              something to play.
+              Sua biblioteca está vazia.
+              <a class="font-bold text-white underline" routerLink="/search">Busque</a> algo para
+              ouvir.
             </li>
           }
         }
@@ -90,7 +110,7 @@ interface QuickItem {
 
       @if (library.loading() && !library.playlists().length) {
         <div class="@container mt-10" role="status">
-          <span class="sr-only">Loading your library…</span>
+          <span class="sr-only">Carregando sua biblioteca…</span>
           <div class="mx-3 mb-4 h-7 w-48 animate-pulse rounded-full bg-elevated"></div>
           <div class="shelf" aria-hidden="true">
             @for (slot of skeletonCards; track slot) {
@@ -104,20 +124,20 @@ interface QuickItem {
         </div>
       }
 
-      @if (library.playlists().length) {
+      @if (filter() !== 'albums' && library.playlists().length) {
         <section class="@container mt-10" aria-labelledby="home-playlists">
           <div class="mb-1 flex items-baseline justify-between gap-4 px-3">
-            <h2 id="home-playlists" class="text-2xl font-bold tracking-tight">Your playlists</h2>
+            <h2 id="home-playlists" class="text-2xl font-bold tracking-tight">Suas playlists</h2>
             <a class="text-sm font-bold text-subdued hover:underline" routerLink="/collection"
-              >Show all</a
+              >Mostrar tudo</a
             >
           </div>
           <ul class="shelf">
             @for (playlist of library.playlists().slice(0, 8); track playlist.id) {
               <li>
                 <app-media-card
-                  [title]="playlist.name || 'Untitled playlist'"
-                  [subtitle]="'By ' + (playlist.owner?.display_name || 'Spotify')"
+                  [title]="playlist.name || 'Playlist sem título'"
+                  [subtitle]="'De ' + (playlist.owner?.display_name || 'Spotify')"
                   [images]="playlist.images"
                   [link]="['/playlist', playlist.id]"
                   [playUri]="playlist.uri"
@@ -128,12 +148,12 @@ interface QuickItem {
         </section>
       }
 
-      @if (library.albums().length) {
+      @if (filter() !== 'playlists' && library.albums().length) {
         <section class="@container mt-8" aria-labelledby="home-albums">
           <div class="mb-1 flex items-baseline justify-between gap-4 px-3">
-            <h2 id="home-albums" class="text-2xl font-bold tracking-tight">Your albums</h2>
+            <h2 id="home-albums" class="text-2xl font-bold tracking-tight">Seus álbuns</h2>
             <a class="text-sm font-bold text-subdued hover:underline" routerLink="/collection"
-              >Show all</a
+              >Mostrar tudo</a
             >
           </div>
           <ul class="shelf">
@@ -156,7 +176,8 @@ interface QuickItem {
 })
 export class HomeComponent {
   protected readonly library = inject(LibraryStore);
-  protected readonly greeting = greetingFor(new Date().getHours());
+  protected readonly filters = FILTERS;
+  protected readonly filter = signal<HomeFilter>('all');
   protected readonly skeletonTiles = [1, 2, 3, 4, 5, 6, 7, 8];
   protected readonly skeletonCards = [1, 2, 3, 4, 5, 6, 7];
 
@@ -168,14 +189,14 @@ export class HomeComponent {
 
   protected readonly quickItems = computed<QuickItem[]>(() =>
     [
-      ...this.library.playlists().map((playlist) => ({
+      ...(this.filter() === 'albums' ? [] : this.library.playlists()).map((playlist) => ({
         id: playlist.id,
-        name: playlist.name || 'Untitled playlist',
+        name: playlist.name || 'Playlist sem título',
         uri: playlist.uri,
         images: playlist.images,
         link: ['/playlist', playlist.id],
       })),
-      ...this.library.albums().map((album) => ({
+      ...(this.filter() === 'playlists' ? [] : this.library.albums()).map((album) => ({
         id: album.id,
         name: album.name,
         uri: album.uri,
@@ -208,11 +229,4 @@ export class HomeComponent {
       this.noCors.update((ids) => new Set(ids).add(id));
     }
   }
-}
-
-function greetingFor(hour: number): string {
-  if (hour < 5 || hour >= 18) {
-    return 'Good evening';
-  }
-  return hour < 12 ? 'Good morning' : 'Good afternoon';
 }

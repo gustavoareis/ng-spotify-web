@@ -33,6 +33,6 @@ describe('HomeComponent', () => {
 
     expect(library.load).toHaveBeenCalledOnce();
     expect(text).toContain('My playlist');
-    expect(text).toContain('By Spotify');
+    expect(text).toContain('De Spotify');
   });
 });

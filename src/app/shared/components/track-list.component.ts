@@ -21,9 +21,9 @@ import { IconComponent } from './icon.component';
         aria-hidden="true"
       >
         <span class="text-right">#</span>
-        <span>Title</span>
+        <span>Título</span>
         @if (showAlbum()) {
-          <span class="max-lg:hidden">Album</span>
+          <span class="max-lg:hidden">Álbum</span>
         }
         <app-icon name="clock" class="size-4 justify-self-end" />
       </div>
@@ -50,7 +50,7 @@ import { IconComponent } from './icon.component';
               type="button"
               class="absolute inset-y-0 right-0 grid place-items-center text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 disabled:hidden"
               [disabled]="!playable"
-              [attr.aria-label]="'Play ' + track.name"
+              [attr.aria-label]="'Tocar ' + track.name"
               (click)="play(index)"
             >
               <app-icon name="play" class="size-4" />
@@ -87,7 +87,7 @@ import { IconComponent } from './icon.component';
           <span class="text-right tabular-nums">{{ track.duration_ms | duration }}</span>
         </li>
       } @empty {
-        <li class="px-4 py-8 text-subdued">This list has no playable songs.</li>
+        <li class="px-4 py-8 text-subdued">Esta lista não tem músicas disponíveis para tocar.</li>
       }
     </ol>
   `,

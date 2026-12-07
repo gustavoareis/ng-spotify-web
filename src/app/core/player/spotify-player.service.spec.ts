@@ -44,7 +44,7 @@ describe('SpotifyPlayerService', () => {
     await expect(player.playContext('spotify:album:1')).resolves.toBeUndefined();
 
     expect(api.play).not.toHaveBeenCalled();
-    expect(player.error()).toBe('Choose a device to play on first.');
+    expect(player.error()).toBe('Primeiro escolha um dispositivo para tocar.');
   });
 
   it('starts a track inside its context so playback continues afterwards', async () => {

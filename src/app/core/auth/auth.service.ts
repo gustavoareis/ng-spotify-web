@@ -71,7 +71,7 @@ export class AuthService {
     const params = new URLSearchParams(search);
     const spotifyError = params.get('error');
     if (spotifyError) {
-      throw new Error(`Spotify login failed: ${spotifyError}`);
+      throw new Error(`O login no Spotify falhou: ${spotifyError}`);
     }
 
     const code = params.get('code');
@@ -83,7 +83,7 @@ export class AuthService {
       !returnedState ||
       returnedState !== sessionStorage.getItem(StorageKey.state)
     ) {
-      throw new Error('Invalid or incomplete Spotify login callback.');
+      throw new Error('O retorno do login do Spotify veio inválido ou incompleto.');
     }
 
     await this.requestToken({
@@ -105,7 +105,7 @@ export class AuthService {
       await this.getValidAccessToken();
       return true;
     } catch (error) {
-      this.authError.set(errorMessage(error, 'Spotify authentication failed.'));
+      this.authError.set(errorMessage(error, 'A autenticação no Spotify falhou.'));
       return false;
     }
   }
@@ -128,7 +128,7 @@ export class AuthService {
     const refreshToken = sessionStorage.getItem(StorageKey.refreshToken);
     if (!refreshToken) {
       this.logout();
-      return Promise.reject(new Error('Spotify session expired. Sign in again.'));
+      return Promise.reject(new Error('Sua sessão do Spotify expirou. Entre novamente.'));
     }
 
     this.refreshInFlight = this.requestToken({
@@ -170,7 +170,7 @@ export class AuthService {
 
 function assertClientId(): void {
   if (!environment.spotifyClientId || environment.spotifyClientId === 'YOUR_SPOTIFY_CLIENT_ID') {
-    throw new Error('Set spotifyClientId in src/environments/environment.ts.');
+    throw new Error('Defina spotifyClientId em src/environments/environment.ts.');
   }
 }
 

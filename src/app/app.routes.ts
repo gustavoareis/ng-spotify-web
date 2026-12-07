@@ -9,7 +9,7 @@ const collection = () =>
 export const routes: Routes = [
   {
     path: 'login',
-    title: 'Log in',
+    title: 'Entrar',
     loadComponent: () => import('./features/login/login.component').then((m) => m.LoginComponent),
   },
   {
@@ -25,24 +25,30 @@ export const routes: Routes = [
       {
         path: '',
         pathMatch: 'full',
-        title: 'Home',
+        title: 'Início',
         loadComponent: () => import('./features/home/home.component').then((m) => m.HomeComponent),
       },
       {
         path: 'search',
-        title: 'Search',
+        title: 'Buscar',
         loadComponent: () =>
           import('./features/search/search.component').then((m) => m.SearchComponent),
       },
       {
         path: 'collection',
-        title: 'Your Library',
+        title: 'Sua Biblioteca',
         loadComponent: () =>
           import('./features/library/library.component').then((m) => m.LibraryComponent),
       },
       {
+        path: 'collection/tracks',
+        title: 'Músicas Curtidas',
+        data: { kind: 'liked' satisfies CollectionKind },
+        loadComponent: collection,
+      },
+      {
         path: 'album/:id',
-        title: 'Album',
+        title: 'Álbum',
         data: { kind: 'album' satisfies CollectionKind },
         loadComponent: collection,
       },

@@ -16,17 +16,17 @@ import { errorMessage } from '../../shared/error-message';
       >
         <app-spotify-logo class="mx-auto size-10" />
         <h1 class="mt-6 text-[2rem] leading-tight font-extrabold tracking-tight text-balance">
-          Listen with your Spotify account
+          Ouça com sua conta do Spotify
         </h1>
         <p class="mx-auto mt-3 max-w-sm text-subdued">
-          Browse your playlists and albums, search the catalogue and play music right in this tab.
+          Navegue pelas suas playlists e álbuns, busque no catálogo e ouça música direto nesta aba.
         </p>
         <button
           type="button"
           class="mt-8 rounded-full bg-brand px-8 py-3.5 font-bold text-black transition-transform hover:scale-[1.04] hover:bg-brand-bright"
           (click)="login()"
         >
-          Continue with Spotify
+          Continuar com o Spotify
         </button>
         @if (errorMessage() ?? auth.authError(); as message) {
           <p
@@ -36,7 +36,9 @@ import { errorMessage } from '../../shared/error-message';
             {{ message }}
           </p>
         }
-        <p class="mt-10 text-sm text-subdued">Playback in the browser needs Spotify Premium.</p>
+        <p class="mt-10 text-sm text-subdued">
+          Para ouvir no navegador é preciso ter o Spotify Premium.
+        </p>
       </section>
     </main>
   `,
@@ -50,7 +52,7 @@ export class LoginComponent {
     try {
       await this.auth.login();
     } catch (error) {
-      this.errorMessage.set(errorMessage(error, 'Could not start Spotify sign-in.'));
+      this.errorMessage.set(errorMessage(error, 'Não foi possível iniciar o login no Spotify.'));
     }
   }
 }

@@ -22,10 +22,10 @@ import { artistNames, ArtistNamesPipe, CoverPipe } from '../../shared/format.pip
 type Filter = 'all' | 'tracks' | 'artists' | 'albums' | 'playlists';
 
 const FILTERS: Array<{ id: Filter; label: string }> = [
-  { id: 'all', label: 'All' },
-  { id: 'tracks', label: 'Songs' },
-  { id: 'artists', label: 'Artists' },
-  { id: 'albums', label: 'Albums' },
+  { id: 'all', label: 'Tudo' },
+  { id: 'tracks', label: 'Músicas' },
+  { id: 'artists', label: 'Artistas' },
+  { id: 'albums', label: 'Álbuns' },
   { id: 'playlists', label: 'Playlists' },
 ];
 
@@ -45,20 +45,20 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
   template: `
     <div class="page-x pt-4 pb-10">
       @if (!query()) {
-        <h1 class="sr-only">Search</h1>
+        <h1 class="sr-only">Buscar</h1>
 
         @if (recent.items().length) {
           <section class="@container pt-4" aria-labelledby="recent-searches">
             <div class="mb-1 flex items-baseline justify-between gap-4 px-3">
               <h2 id="recent-searches" class="text-2xl font-bold tracking-tight">
-                Recent searches
+                Buscas recentes
               </h2>
               <button
                 type="button"
                 class="text-sm font-bold text-subdued hover:underline"
                 (click)="recent.clear()"
               >
-                Clear recent searches
+                Limpar buscas recentes
               </button>
             </div>
             <ul class="shelf">
@@ -76,7 +76,7 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
                   <button
                     type="button"
                     class="absolute top-1 right-1 z-20 grid size-7 place-items-center rounded-full bg-black/70 text-subdued opacity-0 group-hover/recent:opacity-100 hover:text-white focus-visible:opacity-100"
-                    [attr.aria-label]="'Remove ' + item.title + ' from recent searches'"
+                    [attr.aria-label]="'Remover ' + item.title + ' das buscas recentes'"
                     (click)="$event.stopPropagation(); recent.remove(item.uri)"
                   >
                     <app-icon name="close" class="size-4" />
@@ -89,7 +89,7 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
 
         @if (categories.value()?.length) {
           <section class="pt-8" aria-labelledby="browse-all">
-            <h2 id="browse-all" class="mb-4 text-2xl font-bold tracking-tight">Browse all</h2>
+            <h2 id="browse-all" class="mb-4 text-2xl font-bold tracking-tight">Navegar por tudo</h2>
             <ul class="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4 lg:gap-6">
               @for (category of categories.value(); track category.id; let index = $index) {
                 <li>
@@ -117,16 +117,16 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
             </ul>
           </section>
         } @else if (!recent.items().length && !categories.isLoading()) {
-          <p class="pt-6 text-2xl font-bold tracking-tight">Search Spotify</p>
+          <p class="pt-6 text-2xl font-bold tracking-tight">Buscar no Spotify</p>
           <p class="mt-2 text-subdued">
-            Type in the search bar to find songs, artists, albums and playlists.
+            Digite na barra de busca para encontrar músicas, artistas, álbuns e playlists.
           </p>
         }
       } @else {
         <div
           class="sticky top-0 z-20 -mx-2 flex gap-2 bg-surface px-2 py-3"
           role="group"
-          aria-label="Filter results"
+          aria-label="Filtrar resultados"
         >
           @for (option of filters; track option.id) {
             <button
@@ -145,8 +145,11 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
         } @else if (results.value(); as result) {
           @if (isEmpty()) {
             <div class="pt-16 text-center">
-              <h1 class="text-2xl font-bold">No results found for “{{ query() }}”</h1>
-              <p class="mt-2 text-subdued">Check the spelling, or try fewer or different words.</p>
+              <h1 class="text-2xl font-bold">Nenhum resultado encontrado para “{{ query() }}”</h1>
+              <p class="mt-2 text-subdued">
+                Verifique se as palavras estão escritas corretamente ou use menos palavras-chave ou
+                palavras-chave diferentes.
+              </p>
             </div>
           } @else {
             @switch (filter()) {
@@ -155,7 +158,7 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
                   @if (topResult(); as top) {
                     <section aria-labelledby="top-result">
                       <h2 id="top-result" class="mb-2 text-2xl font-bold tracking-tight">
-                        Top result
+                        Resultado principal
                       </h2>
                       <div
                         (click)="recent.add(top)"
@@ -197,7 +200,7 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
                   }
                   @if (result.tracks?.items?.length) {
                     <section aria-labelledby="top-songs">
-                      <h2 id="top-songs" class="mb-2 text-2xl font-bold tracking-tight">Songs</h2>
+                      <h2 id="top-songs" class="mb-2 text-2xl font-bold tracking-tight">Músicas</h2>
                       <app-track-list
                         [tracks]="result.tracks!.items.slice(0, 4)"
                         [showAlbum]="false"
@@ -210,14 +213,14 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
                 @if (result.artists?.items?.length) {
                   <section class="@container mt-10" aria-labelledby="artists">
                     <h2 id="artists" class="mb-1 px-3 text-2xl font-bold tracking-tight">
-                      Artists
+                      Artistas
                     </h2>
                     <ul class="shelf">
                       @for (artist of result.artists!.items; track artist.id) {
                         <li (click)="recent.add(fromArtist(artist))">
                           <app-media-card
                             [title]="artist.name"
-                            subtitle="Artist"
+                            subtitle="Artista"
                             [images]="artist.images"
                             [link]="artistUrl(artist.id)"
                             [external]="true"
@@ -231,7 +234,7 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
                 }
                 @if (result.albums?.items?.length) {
                   <section class="@container mt-8" aria-labelledby="albums">
-                    <h2 id="albums" class="mb-1 px-3 text-2xl font-bold tracking-tight">Albums</h2>
+                    <h2 id="albums" class="mb-1 px-3 text-2xl font-bold tracking-tight">Álbuns</h2>
                     <ul class="shelf">
                       @for (album of result.albums!.items; track album.id) {
                         <li (click)="recent.add(fromAlbum(album))">
@@ -258,8 +261,8 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
                       @for (playlist of result.playlists!.items; track playlist.id) {
                         <li (click)="recent.add(fromPlaylist(playlist))">
                           <app-media-card
-                            [title]="playlist.name || 'Untitled playlist'"
-                            [subtitle]="'By ' + (playlist.owner?.display_name || 'Spotify')"
+                            [title]="playlist.name || 'Playlist sem título'"
+                            [subtitle]="'De ' + (playlist.owner?.display_name || 'Spotify')"
                             [images]="playlist.images"
                             [link]="['/playlist', playlist.id]"
                             [playUri]="playlist.uri"
@@ -289,7 +292,7 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
                     </li>
                   } @empty {
                     <li class="col-span-full px-3 text-subdued">
-                      Nothing in this category for “{{ query() }}”.
+                      Nada nesta categoria para “{{ query() }}”.
                     </li>
                   }
                 </ul>
@@ -297,7 +300,7 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
             }
           }
         } @else {
-          <p class="mt-6 text-subdued" role="status">Searching…</p>
+          <p class="mt-6 text-subdued" role="status">Buscando…</p>
         }
       }
     </div>
@@ -340,7 +343,7 @@ export class SearchComponent {
     }
     const album = result?.albums?.items[0];
     return album
-      ? { ...fromAlbum(album), subtitle: `Album • ${artistNames(album.artists)}` }
+      ? { ...fromAlbum(album), subtitle: `Álbum • ${artistNames(album.artists)}` }
       : null;
   });
 
@@ -359,7 +362,7 @@ export class SearchComponent {
     }
   });
 
-  protected readonly message = (error: unknown) => errorMessage(error, 'Search failed.');
+  protected readonly message = (error: unknown) => errorMessage(error, 'A busca falhou.');
   protected readonly artistUrl = artistUrl;
   protected readonly fromArtist = fromArtist;
   protected readonly fromAlbum = fromAlbum;
@@ -400,7 +403,7 @@ function fromArtist(artist: SpotifyArtist): RecentSearch {
   return {
     uri: artist.uri,
     title: artist.name,
-    subtitle: 'Artist',
+    subtitle: 'Artista',
     images: artist.images ?? [],
     link: artistUrl(artist.id),
     round: true,
@@ -421,8 +424,8 @@ function fromAlbum(album: SpotifyAlbum): RecentSearch {
 function fromPlaylist(playlist: SpotifyPlaylist): RecentSearch {
   return {
     uri: playlist.uri ?? playlist.id,
-    title: playlist.name || 'Untitled playlist',
-    subtitle: `By ${playlist.owner?.display_name || 'Spotify'}`,
+    title: playlist.name || 'Playlist sem título',
+    subtitle: `De ${playlist.owner?.display_name || 'Spotify'}`,
     images: playlist.images ?? [],
     link: ['/playlist', playlist.id],
     round: false,

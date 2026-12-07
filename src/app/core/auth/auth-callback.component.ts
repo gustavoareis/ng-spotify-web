@@ -17,11 +17,11 @@ import { AuthService } from './auth.service';
             class="mt-6 inline-block rounded-full bg-white px-6 py-3 font-bold text-black"
             routerLink="/login"
           >
-            Try again
+            Tentar de novo
           </a>
         </div>
       } @else {
-        <p class="text-subdued" role="status">Signing you in…</p>
+        <p class="text-subdued" role="status">Entrando…</p>
       }
     </main>
   `,
@@ -36,6 +36,6 @@ export class AuthCallbackComponent {
     this.auth
       .completeLogin(window.location.search)
       .then(() => this.router.navigateByUrl('/', { replaceUrl: true }))
-      .catch((error: unknown) => this.error.set(errorMessage(error, 'Spotify sign-in failed.')));
+      .catch((error: unknown) => this.error.set(errorMessage(error, 'O login no Spotify falhou.')));
   }
 }

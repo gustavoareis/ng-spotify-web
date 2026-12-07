@@ -36,8 +36,10 @@ import { ArtistNamesPipe, CoverPipe, DurationPipe } from '../../shared/format.pi
             <app-icon name="music" class="size-6" />
           </span>
           <div class="min-w-0">
-            <p class="truncate text-sm">Nothing playing</p>
-            <p class="truncate text-xs text-subdued">Pick a song, album or playlist</p>
+            <p class="truncate text-sm">Nada tocando</p>
+            <p class="truncate text-xs text-subdued">
+              Escolha uma música, um álbum ou uma playlist
+            </p>
           </div>
         }
       </div>
@@ -48,7 +50,9 @@ import { ArtistNamesPipe, CoverPipe, DurationPipe } from '../../shared/format.pi
             type="button"
             class="control dot max-md:hidden"
             [class.on]="state()?.shuffle"
-            aria-label="Shuffle"
+            [attr.aria-label]="
+              state()?.shuffle ? 'Desativar modo aleatório' : 'Ativar modo aleatório'
+            "
             [attr.aria-pressed]="!!state()?.shuffle"
             [disabled]="!state()"
             (click)="player.toggleShuffle()"
@@ -58,7 +62,7 @@ import { ArtistNamesPipe, CoverPipe, DurationPipe } from '../../shared/format.pi
           <button
             type="button"
             class="control max-sm:hidden"
-            aria-label="Previous"
+            aria-label="Voltar"
             [disabled]="!state()"
             (click)="player.previousTrack()"
           >
@@ -67,7 +71,7 @@ import { ArtistNamesPipe, CoverPipe, DurationPipe } from '../../shared/format.pi
           <button
             type="button"
             class="grid size-8 place-items-center rounded-full bg-white text-black transition-transform hover:scale-105 disabled:opacity-50 disabled:hover:scale-100"
-            [attr.aria-label]="state()?.paused === false ? 'Pause' : 'Play'"
+            [attr.aria-label]="state()?.paused === false ? 'Pausar' : 'Tocar'"
             [disabled]="!state()"
             (click)="player.togglePlayback()"
           >
@@ -76,7 +80,7 @@ import { ArtistNamesPipe, CoverPipe, DurationPipe } from '../../shared/format.pi
           <button
             type="button"
             class="control max-sm:hidden"
-            aria-label="Next"
+            aria-label="Avançar"
             [disabled]="!state()"
             (click)="player.nextTrack()"
           >
@@ -109,9 +113,9 @@ import { ArtistNamesPipe, CoverPipe, DurationPipe } from '../../shared/format.pi
             [value]="position()"
             [style.--fill]="progress()"
             [disabled]="!state()"
-            aria-label="Song position"
+            aria-label="Posição da música"
             [attr.aria-valuetext]="
-              (position() | duration) + ' of ' + (state()?.durationMs | duration)
+              (position() | duration) + ' de ' + (state()?.durationMs | duration)
             "
             (input)="seekPreview.set(+$any($event.target).value)"
             (change)="commitSeek(+$any($event.target).value)"
@@ -135,14 +139,14 @@ import { ArtistNamesPipe, CoverPipe, DurationPipe } from '../../shared/format.pi
           class="control"
           [class.text-brand!]="player.isExternal()"
           popovertarget="device-picker"
-          aria-label="Connect to a device"
+          aria-label="Conectar a um dispositivo"
         >
           <app-icon name="devices" class="size-4" />
         </button>
         <button
           type="button"
           class="control"
-          [attr.aria-label]="player.volume() === 0 ? 'Unmute' : 'Mute'"
+          [attr.aria-label]="player.volume() === 0 ? 'Com som' : 'Sem som'"
           [disabled]="!player.hasDevice()"
           (click)="toggleMute()"
         >
@@ -169,7 +173,7 @@ import { ArtistNamesPipe, CoverPipe, DurationPipe } from '../../shared/format.pi
         class="mx-2 mt-1 flex h-6 items-center justify-end gap-2 rounded bg-brand px-3 text-sm font-medium text-black"
       >
         <app-icon name="devices" class="size-4" />
-        Playing on {{ player.activeDeviceName() }}
+        Tocando em {{ player.activeDeviceName() }}
       </p>
     }
 
@@ -180,7 +184,7 @@ import { ArtistNamesPipe, CoverPipe, DurationPipe } from '../../shared/format.pi
       (toggle)="$any($event).newState === 'open' && player.refreshDevices()"
       #picker
     >
-      <h2 class="px-3 pt-2 pb-3 text-base font-bold">Connect to a device</h2>
+      <h2 class="px-3 pt-2 pb-3 text-base font-bold">Conectar a um dispositivo</h2>
       <ul>
         @for (device of devices(); track device.id) {
           @let active = device.id === player.activeDeviceId();
@@ -196,14 +200,15 @@ import { ArtistNamesPipe, CoverPipe, DurationPipe } from '../../shared/format.pi
               <span class="min-w-0">
                 <span class="block truncate">{{ device.name }}</span>
                 <span class="block text-xs" [class]="active ? 'text-brand' : 'text-subdued'">
-                  {{ active ? 'Playing here' : device.type }}
+                  {{ active ? 'Tocando aqui' : deviceType(device.type) }}
                 </span>
               </span>
             </button>
           </li>
         } @empty {
           <li class="px-3 pb-2 text-sm text-subdued">
-            No devices found. Open Spotify on your phone or computer, or reload this page.
+            Nenhum dispositivo encontrado. Abra o Spotify no celular ou no computador, ou recarregue
+            esta página.
           </li>
         }
       </ul>
@@ -226,13 +231,17 @@ export class PlayerBarComponent {
   protected readonly repeatLabel = computed(() => {
     switch (this.state()?.repeat) {
       case 'context':
-        return 'Repeat: on. Select to repeat one song';
+        return 'Ativar repetição de uma música';
       case 'track':
-        return 'Repeat one: on. Select to turn off';
+        return 'Desativar repetição';
       default:
-        return 'Repeat: off. Select to turn on';
+        return 'Ativar repetição';
     }
   });
+
+  protected deviceType(type: string): string {
+    return DEVICE_TYPES[type.toLowerCase()] ?? type;
+  }
 
   protected async commitSeek(position: number): Promise<void> {
     await this.player.seek(position);
@@ -247,3 +256,16 @@ export class PlayerBarComponent {
     void this.player.setVolume(volume > 0 ? 0 : this.volumeBeforeMute);
   }
 }
+
+/** Spotify's device types, as the Portuguese app names them. */
+const DEVICE_TYPES: Record<string, string> = {
+  computer: 'Computador',
+  smartphone: 'Celular',
+  tablet: 'Tablet',
+  speaker: 'Alto-falante',
+  tv: 'TV',
+  castvideo: 'Chromecast',
+  castaudio: 'Chromecast',
+  automobile: 'Carro',
+  gameconsole: 'Console',
+};

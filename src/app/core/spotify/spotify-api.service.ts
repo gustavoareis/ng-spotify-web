@@ -12,6 +12,7 @@ import {
   SpotifyProfile,
   SpotifyRepeatMode,
   SpotifySavedAlbum,
+  SpotifySavedTrack,
   SpotifySearchResponse,
   SpotifyTrack,
 } from './spotify.models';
@@ -35,6 +36,11 @@ export class SpotifyApiService {
 
   getSavedAlbums(limit = 20, offset = 0): Observable<SpotifyPage<SpotifySavedAlbum>> {
     return this.getPage<SpotifySavedAlbum>('/me/albums', limit, offset);
+  }
+
+  /** The listener's Liked Songs, newest first. */
+  getSavedTracks(limit = 50, offset = 0): Observable<SpotifyPage<SpotifySavedTrack>> {
+    return this.getPage<SpotifySavedTrack>('/me/tracks', limit, offset);
   }
 
   getPlaylist(id: string): Observable<SpotifyPlaylist> {

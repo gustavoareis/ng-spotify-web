@@ -35,7 +35,7 @@ import { TopBarComponent } from './top-bar.component';
           class="rounded-full px-3 py-1 font-bold hover:bg-black/10"
           (click)="player.error.set(null)"
         >
-          Dismiss
+          Fechar
         </button>
       </div>
     }

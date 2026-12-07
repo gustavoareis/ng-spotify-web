@@ -10,9 +10,9 @@ import { ArtistNamesPipe } from '../../shared/format.pipes';
   imports: [ArtistNamesPipe, MediaCardComponent],
   template: `
     <div class="page-x pt-6 pb-10">
-      <h1 class="text-[2rem] font-extrabold tracking-tight">Your Library</h1>
+      <h1 class="text-[2rem] font-extrabold tracking-tight">Sua Biblioteca</h1>
 
-      <div class="mt-4 flex gap-2" role="group" aria-label="Show">
+      <div class="mt-4 flex gap-2" role="group" aria-label="Mostrar">
         <button
           type="button"
           class="chip"
@@ -27,7 +27,7 @@ import { ArtistNamesPipe } from '../../shared/format.pipes';
           [attr.aria-pressed]="view() === 'albums'"
           (click)="view.set('albums')"
         >
-          Albums
+          Álbuns
         </button>
       </div>
 
@@ -40,8 +40,8 @@ import { ArtistNamesPipe } from '../../shared/format.pipes';
           @for (playlist of library.playlists(); track playlist.id) {
             <li>
               <app-media-card
-                [title]="playlist.name || 'Untitled playlist'"
-                [subtitle]="'By ' + (playlist.owner?.display_name || 'Spotify')"
+                [title]="playlist.name || 'Playlist sem título'"
+                [subtitle]="'De ' + (playlist.owner?.display_name || 'Spotify')"
                 [images]="playlist.images"
                 [link]="['/playlist', playlist.id]"
                 [playUri]="playlist.uri"
@@ -50,7 +50,7 @@ import { ArtistNamesPipe } from '../../shared/format.pipes';
           } @empty {
             @if (!library.loading()) {
               <li class="col-span-full px-3 text-subdued">
-                Playlists you create or follow appear here.
+                As playlists que você cria ou segue aparecem aqui.
               </li>
             }
           }
@@ -67,7 +67,9 @@ import { ArtistNamesPipe } from '../../shared/format.pipes';
             </li>
           } @empty {
             @if (!library.loading()) {
-              <li class="col-span-full px-3 text-subdued">Albums you save appear here.</li>
+              <li class="col-span-full px-3 text-subdued">
+                Os álbuns que você salva aparecem aqui.
+              </li>
             }
           }
         }
@@ -80,7 +82,7 @@ import { ArtistNamesPipe } from '../../shared/format.pipes';
           [disabled]="loadingMore()"
           (click)="loadMore()"
         >
-          {{ loadingMore() ? 'Loading…' : 'Show more' }}
+          {{ loadingMore() ? 'Carregando…' : 'Mostrar mais' }}
         </button>
       }
     </div>

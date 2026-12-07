@@ -28,7 +28,7 @@ describe('AuthService', () => {
 
     await expect(
       auth.completeLogin('?code=authorization-code&state=unexpected-state'),
-    ).rejects.toThrow('Invalid or incomplete Spotify login callback.');
+    ).rejects.toThrow('O retorno do login do Spotify veio inválido ou incompleto.');
   });
 
   it('refreshes an expired access token and keeps the returned refresh token', async () => {

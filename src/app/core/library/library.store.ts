@@ -14,6 +14,8 @@ export class LibraryStore {
 
   readonly playlists = signal<SpotifyPlaylist[]>([]);
   readonly albums = signal<SpotifyAlbum[]>([]);
+  /** How many Liked Songs there are, for the pinned row; null until known. */
+  readonly likedTotal = signal<number | null>(null);
   readonly hasMorePlaylists = signal(false);
   readonly hasMoreAlbums = signal(false);
   readonly loading = signal(false);
@@ -26,7 +28,7 @@ export class LibraryStore {
     this.loading.set(true);
     this.error.set(null);
     try {
-      await Promise.all([this.loadMorePlaylists(), this.loadMoreAlbums()]);
+      await Promise.all([this.loadMorePlaylists(), this.loadMoreAlbums(), this.loadLikedTotal()]);
       this.loaded = true;
     } finally {
       this.loading.set(false);
@@ -47,8 +49,13 @@ export class LibraryStore {
     });
   }
 
+  private loadLikedTotal(): Promise<void> {
+    return this.append(this.api.getSavedTracks(1, 0), (page) => this.likedTotal.set(page.total));
+  }
+
   reset(): void {
     this.loaded = false;
+    this.likedTotal.set(null);
     this.playlists.set([]);
     this.albums.set([]);
     this.hasMorePlaylists.set(false);
@@ -63,7 +70,7 @@ export class LibraryStore {
     try {
       apply(await firstValueFrom(request));
     } catch (error) {
-      this.error.set(errorMessage(error, 'Could not load your library.'));
+      this.error.set(errorMessage(error, 'Não foi possível carregar sua biblioteca.'));
     }
   }
 }

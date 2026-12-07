@@ -239,7 +239,7 @@ export class SpotifyPlayerService {
     try {
       await action();
     } catch (error) {
-      this.error.set(errorMessage(error, 'Spotify playback failed.'));
+      this.error.set(errorMessage(error, 'Não foi possível tocar no Spotify.'));
     }
   }
 
@@ -250,7 +250,7 @@ export class SpotifyPlayerService {
     return this.run(() => {
       const deviceId = this.activeDeviceId();
       if (!deviceId) {
-        throw new Error('Choose a device to play on first.');
+        throw new Error('Primeiro escolha um dispositivo para tocar.');
       }
       return action(deviceId, this.isExternal() ? null : this.player);
     });
@@ -270,13 +270,13 @@ export class SpotifyPlayerService {
         this.auth
           .getValidAccessToken()
           .then(callback)
-          .catch((error: unknown) => this.error.set(errorMessage(error, 'Sign in again.')));
+          .catch((error: unknown) => this.error.set(errorMessage(error, 'Entre novamente.')));
       },
     });
 
     const ready = new Promise<void>((resolve, reject) => {
       const timeout = window.setTimeout(
-        () => reject(new Error('Timed out waiting for the Spotify player.')),
+        () => reject(new Error('O player do Spotify demorou demais para responder.')),
         SDK_TIMEOUT_MS,
       );
       player.addListener('ready', ({ device_id }) => {
@@ -310,7 +310,9 @@ export class SpotifyPlayerService {
 
     try {
       if (!(await player.connect())) {
-        throw new Error('The Spotify player could not connect. Reload the page to try again.');
+        throw new Error(
+          'O player do Spotify não conseguiu se conectar. Recarregue a página para tentar de novo.',
+        );
       }
       await ready;
       this.player = player;
@@ -362,7 +364,9 @@ export class SpotifyPlayerService {
     this.stopPolling();
     const poll = () =>
       this.syncExternalPlayback().catch((error: unknown) =>
-        this.error.set(errorMessage(error, 'Could not read playback from the other device.')),
+        this.error.set(
+          errorMessage(error, 'Não foi possível ler o que está tocando no outro dispositivo.'),
+        ),
       );
     void poll();
     this.pollTimer = window.setInterval(poll, EXTERNAL_POLL_MS);
@@ -415,7 +419,7 @@ function loadSdk(): Promise<SpotifySdk> {
   }
   sdkLoad ??= new Promise<SpotifySdk>((resolve, reject) => {
     const timeout = window.setTimeout(
-      () => reject(new Error('Timed out loading the Spotify player.')),
+      () => reject(new Error('O player do Spotify demorou demais para carregar.')),
       SDK_TIMEOUT_MS,
     );
     window.onSpotifyWebPlaybackSDKReady = () => {
@@ -423,7 +427,7 @@ function loadSdk(): Promise<SpotifySdk> {
       if (window.Spotify) {
         resolve(window.Spotify);
       } else {
-        reject(new Error('The Spotify player did not initialize.'));
+        reject(new Error('O player do Spotify não foi iniciado.'));
       }
     };
     const script = document.createElement('script');
@@ -432,7 +436,7 @@ function loadSdk(): Promise<SpotifySdk> {
     script.onerror = () => {
       window.clearTimeout(timeout);
       script.remove();
-      reject(new Error('Could not load the Spotify player. Check your connection.'));
+      reject(new Error('Não foi possível carregar o player do Spotify. Verifique sua conexão.'));
     };
     document.head.appendChild(script);
   }).catch((error: unknown) => {

@@ -12,7 +12,7 @@ import { IconComponent } from './icon.component';
       type="button"
       class="grid place-items-center rounded-full bg-brand text-black shadow-[0_8px_16px_rgb(0_0_0/0.3)] transition-transform hover:scale-105 hover:bg-brand-bright active:scale-100"
       [class]="size() === 'lg' ? 'size-14' : 'size-12'"
-      [attr.aria-label]="(playing() ? 'Pause ' : 'Play ') + label()"
+      [attr.aria-label]="(playing() ? 'Pausar ' : 'Tocar ') + label()"
       (click)="$event.preventDefault(); $event.stopPropagation(); player.playOrToggle(uri())"
     >
       <app-icon

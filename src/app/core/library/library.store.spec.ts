@@ -17,6 +17,7 @@ describe('LibraryStore', () => {
       getSavedAlbums: vi.fn(() =>
         of({ items: [{ album: { id: 'album' } }], next: null, offset: 0, total: 1 }),
       ),
+      getSavedTracks: vi.fn(() => of({ items: [], next: null, offset: 0, total: 42 })),
     };
     TestBed.configureTestingModule({ providers: [{ provide: SpotifyApiService, useValue: api }] });
     const store = TestBed.inject(LibraryStore);
@@ -27,6 +28,7 @@ describe('LibraryStore', () => {
     expect(api.getMyPlaylists).toHaveBeenCalledOnce();
     expect(store.albums()).toEqual([{ id: 'album' }]);
     expect(store.hasMorePlaylists()).toBe(true);
+    expect(store.likedTotal()).toBe(42);
 
     await store.loadMorePlaylists();
 

@@ -70,6 +70,11 @@ export interface SpotifyPage<T> {
   total: number;
 }
 
+export interface SpotifySavedTrack {
+  added_at: string;
+  track: SpotifyTrack;
+}
+
 export interface SpotifySavedAlbum {
   album: SpotifyAlbum;
 }
